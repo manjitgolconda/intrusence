@@ -9,8 +9,8 @@ import sys
 import pytest
 from fastapi.testclient import TestClient
 
-# Ensure project root is importable
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 # Set a valid SECRET_KEY for tests (before importing the app)
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-at-least-32-characters-long-for-testing"
@@ -25,8 +25,13 @@ def client():
     with TestClient(app) as c:
         yield c
     # Clean up test database
-    if os.path.exists("test_ainids.db"):
-        os.remove("test_ainids.db")
+    from backend.db import session as db_session
+    if db_session.engine is not None:
+        db_session.engine.dispose()
+    for suffix in ("", "-wal", "-shm"):
+        p = f"test_ainids.db{suffix}"
+        if os.path.exists(p):
+            os.remove(p)
 
 
 @pytest.fixture(scope="module")
@@ -66,7 +71,7 @@ class TestHealthCheck:
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "healthy"
-        assert data["service"] == "AI-NIDS"
+        assert data["service"] == "Intrusence"
 
     def test_health_has_version(self, client: TestClient):
         response = client.get("/api/health")
@@ -135,3 +140,92 @@ class TestProtectedRoutes:
             headers={"Authorization": "Bearer invalid.token.here"},
         )
         assert response.status_code == 401
+
+    @pytest.mark.parametrize("path", [
+        "/api/dashboard/stats",
+        "/api/dashboard/trend",
+        "/api/dashboard/threats",
+        "/api/events",
+        "/api/alerts",
+        "/api/analytics/threat-distribution",
+        "/api/analytics/hourly",
+        "/api/analytics/severity-trend",
+        "/api/analytics/radar",
+        "/api/analytics/summary",
+        "/api/ml/status",
+        "/api/system/info",
+        "/api/reports/events/csv",
+        "/api/reports/alerts/csv",
+    ])
+    def test_endpoints_require_auth(self, client: TestClient, path: str):
+        response = client.get(path)
+        assert response.status_code == 401
+
+    def test_authenticated_core_endpoints(self, client: TestClient, admin_token: str):
+        headers = {"Authorization": f"Bearer {admin_token}"}
+        for path in [
+            "/api/dashboard/stats",
+            "/api/dashboard/trend",
+            "/api/dashboard/threats",
+            "/api/events",
+            "/api/alerts",
+            "/api/analytics/threat-distribution",
+            "/api/analytics/hourly",
+            "/api/analytics/severity-trend",
+            "/api/analytics/radar",
+            "/api/analytics/summary",
+            "/api/ml/status",
+            "/api/system/info",
+        ]:
+            resp = client.get(path, headers=headers)
+            assert resp.status_code == 200, f"{path} failed: {resp.status_code} {resp.text}"
+
+    def test_alert_status_workflow_and_audit(self, client: TestClient, admin_token: str):
+        from backend.db.session import SessionLocal
+        from backend.db.models import TrafficEvent, Alert
+
+        db = SessionLocal()
+        try:
+            ev = TrafficEvent(
+                source_ip="192.168.1.99",
+                destination_ip="10.0.0.5",
+                protocol="TCP",
+                prediction="MALICIOUS",
+                attack_type="DDoS",
+                confidence=0.95,
+                risk_score=85,
+                severity="CRITICAL",
+                data_source="demo",
+            )
+            db.add(ev)
+            db.flush()
+            al = Alert(
+                event_id=ev.id,
+                source_ip=ev.source_ip,
+                destination_ip=ev.destination_ip,
+                attack_type=ev.attack_type,
+                severity=ev.severity,
+                confidence=ev.confidence,
+                risk_score=ev.risk_score,
+                status="NEW",
+            )
+            db.add(al)
+            db.commit()
+            alert_id = al.id
+        finally:
+            db.close()
+
+        headers = {"Authorization": f"Bearer {admin_token}"}
+        bad = client.patch(f"/api/alerts/{alert_id}/status", json={"status": "BOGUS"}, headers=headers)
+        assert bad.status_code == 422
+
+        ok = client.patch(f"/api/alerts/{alert_id}/status", json={"status": "INVESTIGATING"}, headers=headers)
+        assert ok.status_code == 200
+        assert ok.json()["status"] == "INVESTIGATING"
+        assert ok.json()["updated_by"] == "testadmin"
+
+        audit = client.get(f"/api/alerts/{alert_id}/audit", headers=headers)
+        assert audit.status_code == 200
+        assert len(audit.json()) == 1
+        assert audit.json()[0]["old_status"] == "NEW"
+        assert audit.json()[0]["new_status"] == "INVESTIGATING"

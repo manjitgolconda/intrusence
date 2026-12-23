@@ -1,0 +1,9 @@
+experiment,primary_metric,value,fpr
+Exp 1 — Isolation Forest Only,F1 / ROC-AUC,0.62522 / 0.81566,0.05545
+Exp 2 — Random Forest Only (Binary),F1 / ROC-AUC,0.99728 / 0.99997,0.00088
+Exp 2 — Random Forest Only (15-Class),Acc / Macro-F1 / Wt-F1,0.99871 / 0.82969 / 0.99877,0.00088
+Exp 3 — Hybrid (IF OR RF),Recall / F1,0.9989 / 0.87874,0.05632
+Exp 4 — Risk Prioritisation (Top 5%),Crit Recall / Mal Recall,0.41525 / 0.29379,0.05632
+Exp 5 — Correlation Aggregation,Alert Reduction %,97.27% (1247 -> 34),
+Exp 6 — Unseen Attack Classes,Avg Hybrid Catch %,31.56%,
+Exp 7 — Throughput (Batch 32),Flows/sec,812.2,

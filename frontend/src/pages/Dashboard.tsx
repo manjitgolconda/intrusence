@@ -4,21 +4,31 @@ import {
   BarChart, Bar, Cell, Tooltip
 } from 'recharts';
 import {
-  Shield, AlertTriangle, Activity, Zap, TrendingUp, RefreshCw,
-  Database, Radio, Cpu
+  AlertTriangle, Activity, Zap, TrendingUp, RefreshCw,
+  Database, Radio, Cpu, AlertCircle
 } from 'lucide-react';
 import client from '../api/client';
+import { useWebSocket } from '../hooks/useWebSocket';
 import {
   SeverityBadge, DataSourceBadge, RiskScore,
   getThreatColor, CHART_TOOLTIP_STYLE, Spinner, PageHeader
 } from '../components/shared';
 
 // ── Types ────────────────────────────────────────────────────────────────────
+interface RiskComponents {
+  attack_severity: number;
+  model_confidence: number;
+  anomaly_score: number;
+  attack_frequency: number;
+  asset_criticality: number;
+}
+
 interface DashboardStats {
   totalTraffic: number;
   anomaliesDetected: number;
   currentRiskScore: number;
   activeThreats: number;
+  riskComponents?: RiskComponents;
   recentFeed?: ThreatEvent[];
 }
 
@@ -41,15 +51,15 @@ function RiskGauge({ score }: { score: number }) {
   const offset = ARC - (score / 100) * ARC;
 
   const color =
-    score >= 80 ? '#FF3131'
-    : score >= 60 ? '#FF6B00'
-    : score >= 30 ? '#FFB000'
+    score >= 75 ? '#FF3131'
+    : score >= 50 ? '#FF6B00'
+    : score >= 25 ? '#FFB000'
     : '#888888';
 
   const label =
-    score >= 80 ? 'CRITICAL'
-    : score >= 60 ? 'HIGH'
-    : score >= 30 ? 'MEDIUM'
+    score >= 75 ? 'CRITICAL'
+    : score >= 50 ? 'HIGH'
+    : score >= 25 ? 'MEDIUM'
     : 'LOW';
 
   return (
@@ -139,76 +149,47 @@ function StatCard({
 }
 
 // ── Main Dashboard ────────────────────────────────────────────────────────────
-const DEMO_STATS: DashboardStats = {
-  totalTraffic: 124500,
-  anomaliesDetected: 342,
-  currentRiskScore: 73.5,
-  activeThreats: 12,
-  recentFeed: [
-    { id: 1, timestamp: '2026-10-04 11:42:00', source_ip: '192.168.1.145', attack_type: 'DDoS', severity: 'CRITICAL', data_source: 'demo', risk_score: 88 },
-    { id: 2, timestamp: '2026-10-04 11:40:12', source_ip: '192.168.1.132', attack_type: 'PortScan', severity: 'MEDIUM', data_source: 'dataset', risk_score: 42 },
-    { id: 3, timestamp: '2026-10-04 11:39:55', source_ip: '192.168.1.178', attack_type: 'Web Attack-SQL Injection', severity: 'HIGH', data_source: 'demo', risk_score: 67 },
-    { id: 4, timestamp: '2026-10-04 11:37:01', source_ip: '192.168.1.112', attack_type: 'SSH-Patator', severity: 'HIGH', data_source: 'demo', risk_score: 61 },
-    { id: 5, timestamp: '2026-10-04 11:35:44', source_ip: '192.168.1.190', attack_type: 'Bot', severity: 'CRITICAL', data_source: 'demo', risk_score: 84 },
-  ],
-};
-
-const DEMO_TREND = [
-  { time: '10:00', score: 8, anomaly: 0.12 },   { time: '10:05', score: 14, anomaly: 0.18 },
-  { time: '10:10', score: 6, anomaly: 0.08 },    { time: '10:15', score: 45, anomaly: 0.55 },
-  { time: '10:20', score: 82, anomaly: 0.88 },   { time: '10:25', score: 91, anomaly: 0.95 },
-  { time: '10:30', score: 74, anomaly: 0.80 },   { time: '10:35', score: 52, anomaly: 0.60 },
-  { time: '10:40', score: 34, anomaly: 0.42 },   { time: '10:45', score: 67, anomaly: 0.73 },
-  { time: '10:50', score: 78, anomaly: 0.82 },   { time: '10:55', score: 45, anomaly: 0.51 },
-];
-
-const DEMO_THREATS = [
-  { name: 'DDoS', value: 87 },
-  { name: 'DoS Hulk', value: 52 },
-  { name: 'PortScan', value: 43 },
-  { name: 'Bot', value: 29 },
-  { name: 'Web Attack-SQL Injection', value: 18 },
-  { name: 'SSH-Patator', value: 14 },
-  { name: 'Infiltration', value: 9 },
-];
-
 export default function Dashboard() {
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [stats, setStats] = useState<any>(null);
   const [trend, setTrend] = useState<any[]>([]);
   const [threats, setThreats] = useState<any[]>([]);
-  const [isDemo, setIsDemo] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
 
-  const RISK_COMPONENTS = stats ? [
-    { label: 'Severity', value: stats.currentRiskScore * 0.35, color: '#FF3131' },
-    { label: 'Confidence', value: stats.currentRiskScore * 0.25, color: '#E50914' },
-    { label: 'Anomaly Score', value: stats.currentRiskScore * 0.20, color: '#FF6B00' },
-    { label: 'Frequency', value: stats.currentRiskScore * 0.10, color: '#FFB000' },
-    { label: 'Criticality', value: stats.currentRiskScore * 0.10, color: '#888888' },
+  const { data: wsLiveStats, connected: wsConnected } = useWebSocket<any>('statistics', true);
+
+  const RISK_COMPONENTS = stats?.riskComponents ? [
+    { label: 'Severity (30%)', value: stats.riskComponents.attack_severity ?? 0, color: '#FF3131' },
+    { label: 'Confidence (25%)', value: stats.riskComponents.model_confidence ?? 0, color: '#E50914' },
+    { label: 'Anomaly Score (20%)', value: stats.riskComponents.anomaly_score ?? 0, color: '#FF6B00' },
+    { label: 'Frequency (15%)', value: stats.riskComponents.attack_frequency ?? 0, color: '#FFB000' },
+    { label: 'Criticality (10%)', value: stats.riskComponents.asset_criticality ?? 0, color: '#888888' },
   ] : [];
 
   const fetchData = useCallback(async () => {
     try {
+      const params = { data_source: sourceFilter };
       const [s, t, th] = await Promise.all([
-        client.get('/dashboard/stats'),
-        client.get('/dashboard/trend'),
-        client.get('/dashboard/threats'),
+        client.get('/dashboard/stats', { params }),
+        client.get('/dashboard/trend', { params }),
+        client.get('/dashboard/threats', { params }),
       ]);
       setStats(s.data);
       setTrend(t.data);
       setThreats(th.data);
-      setIsDemo(false);
-    } catch {
-      setStats(DEMO_STATS);
-      setTrend(DEMO_TREND);
-      setThreats(DEMO_THREATS);
-      setIsDemo(true);
+      setError(null);
+    } catch (err: any) {
+      const msg = err.response?.data?.detail?.error?.message
+        || err.response?.data?.detail
+        || 'Unable to load dashboard data from backend API.';
+      setError(typeof msg === 'string' ? msg : 'Unable to load dashboard data from backend API.');
     } finally {
       setLoading(false);
       setLastRefresh(new Date());
     }
-  }, []);
+  }, [sourceFilter]);
 
   useEffect(() => {
     fetchData();
@@ -232,12 +213,24 @@ export default function Dashboard() {
   return (
     <div className="p-8 pb-20 max-w-screen-2xl mx-auto fade-in">
       {/* Header */}
-      <PageHeader title="Real-Time Intelligence" subtitle="AI-powered network monitoring · CIC-IDS2017 Dataset">
+      <PageHeader title="Real-Time Intelligence" subtitle="Two-stage Isolation Forest + Random Forest SOC Platform">
+        <select
+          value={sourceFilter}
+          onChange={e => setSourceFilter(e.target.value)}
+          className="form-input form-select py-1.5 text-xs w-auto"
+          title="Isolate dashboard statistics by provenance"
+        >
+          <option value="all">All Provenance</option>
+          <option value="live">LIVE Only</option>
+          <option value="pcap">PCAP Only</option>
+          <option value="demo">DEMO Only</option>
+          <option value="dataset">DATASET Only</option>
+        </select>
         <div className="flex items-center gap-2">
-          <span className={`pulse-dot ${isDemo ? 'bg-[#FFB000]' : 'bg-[#FF3131]'}`}
-            style={{ color: isDemo ? '#FFB000' : '#FF3131' }} />
+          <span className={`pulse-dot ${error ? 'bg-[#FFB000]' : 'bg-[#FF3131]'}`}
+            style={{ color: error ? '#FFB000' : '#FF3131' }} />
           <span className="text-xs text-[#888888]">
-            {isDemo ? 'Demo Mode' : 'Live Backend'}
+            {error ? 'API Error' : wsConnected ? 'WS Connected' : 'Live Backend'}
           </span>
         </div>
         <span className="text-xs text-[#888888]">
@@ -248,6 +241,39 @@ export default function Dashboard() {
         </button>
       </PageHeader>
 
+      {/* Live Capture Telemetry Strip */}
+      {(() => {
+        const live = wsLiveStats || stats?.live;
+        if (!live) return null;
+        return (
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-5 text-xs">
+            {[
+              { l: 'Capture State', v: live.capture?.state || 'STOPPED' },
+              { l: 'Packets / sec', v: live.packets_per_sec ?? 0 },
+              { l: 'Bandwidth', v: `${((live.bytes_per_sec || 0) / 1024).toFixed(1)} KB/s` },
+              { l: 'Active Flows', v: live.active_flows ?? 0 },
+              { l: 'Observed Hosts', v: live.observed_devices ?? 0 },
+              { l: 'ML Models', v: live.models_loaded ? 'LOADED' : 'UNAVAILABLE' },
+            ].map(item => (
+              <div key={item.l} className="rounded-xl px-4 py-2.5 bg-[#111111] border border-[#262626] flex items-center justify-between">
+                <span className="text-[#888888]">{item.l}</span>
+                <span className="font-mono font-semibold text-[#F5F5F5]">{item.v}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+
+      {error && (
+        <div className="flex items-center justify-between gap-3 p-4 rounded-xl mb-6 text-sm bg-[#181818] border border-red-500/40">
+          <div className="flex items-center gap-2 text-[#FF3131]">
+            <AlertCircle size={16} />
+            <span>{error}</span>
+          </div>
+          <button onClick={fetchData} className="btn btn-ghost btn-sm">Retry</button>
+        </div>
+      )}
+
       {/* ── Row 1: Stats + Gauge ────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 mb-6">
         {/* 4 stat cards */}
@@ -256,7 +282,7 @@ export default function Dashboard() {
             title="Total Packets"
             value={stats?.totalTraffic.toLocaleString()}
             icon={<Activity size={18} className="text-[#F5F5F5]" />}
-            sub="~2.4k flows/sec"
+            sub="Total traffic events"
           />
           <StatCard
             title="Anomalies (IF)"
@@ -335,7 +361,7 @@ export default function Dashboard() {
           </div>
           <div className="mt-4 p-3 rounded-xl bg-[#181818] border border-[#262626]">
             <p className="text-[10px] text-[#888888] leading-relaxed">
-              <strong className="text-[#F5F5F5]">Project Risk Score</strong> — custom 5-component weighted metric (not an industry standard). Components: severity (35%), confidence (25%), anomaly (20%), frequency (10%), criticality (10%).
+              <strong className="text-[#F5F5F5]">Project Risk Score</strong> — custom 5-component weighted metric (not an industry standard). Components: severity (30%), confidence (25%), anomaly (20%), frequency (15%), criticality (10%).
             </p>
           </div>
         </div>
@@ -379,7 +405,6 @@ export default function Dashboard() {
                 <p className="text-xs text-[#888888] mt-0.5">Most recent malicious events</p>
               </div>
             </div>
-            {isDemo && <span className="badge badge-demo">◈ DEMO</span>}
           </div>
 
           <div className="overflow-x-auto">
@@ -400,7 +425,7 @@ export default function Dashboard() {
                     <td colSpan={6} className="text-center py-8 text-[#888888]">No recent threats detected.</td>
                   </tr>
                 ) : (
-                  (stats?.recentFeed ?? []).map((e) => (
+                  (stats?.recentFeed ?? []).map((e: any) => (
                     <tr key={e.id}>
                       <td className="font-mono text-xs text-[#888888]">{e.timestamp}</td>
                       <td className="font-mono text-xs text-[#F5F5F5]">{e.source_ip}</td>

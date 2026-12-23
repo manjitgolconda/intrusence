@@ -1,0 +1,229 @@
+{
+  "timestamp": "2026-12-23T15:46:47+0530",
+  "python_version": "3.13.14",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "packages": {
+    "scikit-learn": "1.9.1",
+    "pandas": "3.0.6",
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "scapy": "2.6.1",
+    "fastapi": "0.115.0",
+    "psutil": "7.0.0",
+    "reportlab": "4.2.4",
+    "pytest": "8.3.3"
+  },
+  "pytest_exit_code": 0,
+  "duration_seconds": 10.24,
+  "summary": {
+    "total": 50,
+    "passed": 50,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "frontend_tsc_exit_code": 0,
+  "frontend_tsc_stderr": "",
+  "tests": [
+    {
+      "nodeid": "tests/backend/test_auth.py::TestHealthCheck::test_health_returns_200",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestHealthCheck::test_health_has_version",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestAuthentication::test_login_success",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestAuthentication::test_login_returns_user_info",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestAuthentication::test_login_wrong_password",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestAuthentication::test_login_nonexistent_user",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestAuthentication::test_login_short_password_validation",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_me_without_token",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_me_with_valid_token",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_me_with_invalid_token",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/dashboard/stats]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/dashboard/trend]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/dashboard/threats]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/events]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/alerts]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/analytics/threat-distribution]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/analytics/hourly]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/analytics/severity-trend]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/analytics/radar]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/analytics/summary]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/ml/status]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/system/info]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/reports/events/csv]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_endpoints_require_auth[/api/reports/alerts/csv]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_authenticated_core_endpoints",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/backend/test_auth.py::TestProtectedRoutes::test_alert_status_workflow_and_audit",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_classifier.py::test_classifier_round_trip[centroid]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_classifier.py::test_classifier_round_trip[random-forest]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_classifier.py::test_evaluation_confusion_matrix",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_live_pipeline.py::test_packet_parser_ipv4_and_ipv6",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_live_pipeline.py::test_packet_filter_dedup_preserves_retransmissions_and_excludes_self_service",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_live_pipeline.py::test_bidirectional_flow_reconstruction_and_feature_extraction",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_live_pipeline.py::test_model_manager_strict_schema_and_real_inference",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_live_pipeline.py::test_risk_engine_benign_never_inflated_and_unclassified_anomaly",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_live_pipeline.py::test_correlation_prevents_alert_flooding_and_pcap_plus_reports",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_ml_pipeline.py::test_missing_feature_columns_are_filled",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_ml_pipeline.py::test_single_inference_handles_invalid_values",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_ml_pipeline.py::test_isolation_score_independent_of_batch_size",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_normalize_bounds[-5-0-10-0.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_normalize_bounds[0-0-10-0.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_normalize_bounds[5-0-10-50.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_normalize_bounds[10-0-10-100.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_normalize_bounds[15-0-10-100.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_normalize_bounds[7-7-7-0.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_default_risk_score_bounds[inputs0-0.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_default_risk_score_bounds[inputs1-50.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_default_risk_score_bounds[inputs2-100.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_default_risk_score_bounds[inputs3-0.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_default_risk_score_bounds[inputs4-100.0]",
+      "outcome": "PASSED"
+    },
+    {
+      "nodeid": "tests/test_risk_engine.py::test_documented_weighted_formula",
+      "outcome": "PASSED"
+    }
+  ]
+}

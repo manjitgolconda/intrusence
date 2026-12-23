@@ -1,0 +1,82 @@
+{
+  "model_version": "v3.0-cicids2017",
+  "status": "validated",
+  "schema_version": "3.0.0",
+  "schema_hash": "f2719ca3d5ddae5f",
+  "n_features": 65,
+  "dataset_type": "cic-ids2017",
+  "dataset_name": "CIC-IDS2017 (MachineLearningCSV)",
+  "dataset_files": [
+    "Monday-WorkingHours.pcap_ISCX.csv",
+    "Tuesday-WorkingHours.pcap_ISCX.csv",
+    "Wednesday-workingHours.pcap_ISCX.csv",
+    "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv",
+    "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv",
+    "Friday-WorkingHours-Morning.pcap_ISCX.csv",
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv"
+  ],
+  "dataset_sha256": "8d925c0fdfffedd0b75d21f081c0bd132a9453bad8829934e7f06686a02511ef",
+  "dataset_warning": null,
+  "trained_at": "2026-12-23T10:41:52.749390+00:00",
+  "training_duration_seconds": 933.38,
+  "counts": {
+    "train_total": 1748675,
+    "val_total": 374715,
+    "test_total": 374715,
+    "if_benign_fit": 400000,
+    "rf_fit": 900000
+  },
+  "classes": [
+    "BENIGN",
+    "Bot",
+    "DDoS",
+    "DoS GoldenEye",
+    "DoS Hulk",
+    "DoS SlowHTTPTest",
+    "DoS Slowloris",
+    "FTP-Patator",
+    "Heartbleed",
+    "Infiltration",
+    "PortScan",
+    "SSH-Patator",
+    "Web Attack-Brute Force",
+    "Web Attack-SQL Injection",
+    "Web Attack-XSS"
+  ],
+  "package_versions": {
+    "python": "3.13.14",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "scipy": "1.18.1",
+    "joblib": "1.6.0"
+  },
+  "stage1_params": {
+    "n_estimators": 150,
+    "max_samples": 512,
+    "max_features": 0.8,
+    "contamination": 0.05
+  },
+  "stage2_params": {
+    "n_estimators": 150,
+    "max_depth": 30,
+    "min_samples_split": 2,
+    "min_samples_leaf": 1,
+    "max_features": "sqrt",
+    "class_weight": "balanced_subsample"
+  },
+  "stage1_calibration": {
+    "method": "benign_decision_function_p05_p95_linear_0_100",
+    "note": "Anomaly score is a 0-100 normalised deviation metric, NOT an attack probability.",
+    "benign_p05": -0.001635,
+    "benign_p95": 0.197015,
+    "anomaly_threshold_score": 95.0
+  },
+  "split": "deduplicated_stratified_70_15_15",
+  "limitations": [
+    "Several CIC-IDS2017 attack classes occur on a single capture day (see class_capture_day_indices); stratified splits measure in-distribution generalisation across flows, while cross-day temporal generalisation is limited by single-day attack capture design.",
+    "Exact duplicate removal prevents identical flow vectors from appearing across train/val/test, but near-duplicate flows generated within the same attack burst may still share statistical similarity."
+  ],
+  "model_load_seconds": 0.326
+}

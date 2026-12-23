@@ -1,0 +1,228 @@
+{
+  "generated_at": "2026-12-23T10:24:39.894070+00:00",
+  "dataset_name": "CIC-IDS2017",
+  "primary_source": "MachineLearningCSV",
+  "raw_files_sha256": {
+    "Monday-WorkingHours.pcap_ISCX.csv": "852c4beb34eda186f32561fa79df7a0747e92e1a6535b01270820dd9ffe17f34",
+    "Tuesday-WorkingHours.pcap_ISCX.csv": "52b8692ae8c7d2ed04671fe2b98335693c0a92c7ab157d8c8b534d6523080851",
+    "Wednesday-workingHours.pcap_ISCX.csv": "893c27dc968bf7a8adef1689f90be55ca4a4dc3088fb63d6ff247ac56856df2a",
+    "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv": "d67066211fb1689c78406f1506f4c44704ecb92088353d5c96d96d6474eb819d",
+    "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv": "6bcda3857c2504676034e3ea57762d38393cc734cb377a726bd5cb153961b1b5",
+    "Friday-WorkingHours-Morning.pcap_ISCX.csv": "53a41c24d570ea83b7ac55b2e94df94e7a8216aeb80a2af0246b6bc8bb543000",
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv": "ca1824c51bfbb7b3c72290a11be04366ba8815878c6a1cc5c44cb1cee269e99b",
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv": "6ff1580f5f81c0ae28a26f7631721018577f5f7c5e0feac28b795fcfe7b411ee"
+  },
+  "total_raw_rows": 2830743,
+  "total_valid_labelled_rows": 2830743,
+  "total_cleaned_rows": 2498105,
+  "n_features": 78,
+  "n_classes": 15,
+  "classes": [
+    "BENIGN",
+    "Bot",
+    "DDoS",
+    "DoS GoldenEye",
+    "DoS Hulk",
+    "DoS SlowHTTPTest",
+    "DoS Slowloris",
+    "FTP-Patator",
+    "Heartbleed",
+    "Infiltration",
+    "PortScan",
+    "SSH-Patator",
+    "Web Attack-Brute Force",
+    "Web Attack-SQL Injection",
+    "Web Attack-XSS"
+  ],
+  "exact_duplicates_removed": 326340,
+  "conflicting_hash_groups": 719,
+  "conflicting_rows_removed": 719,
+  "missing_label_rows_removed": 0,
+  "all_nan_rows_removed": 0,
+  "processed_artifacts": {
+    "cicids2017_X.npy": {
+      "path": "datasets/processed/cicids2017_X.npy",
+      "sha256": "8d925c0fdfffedd0b75d21f081c0bd132a9453bad8829934e7f06686a02511ef",
+      "size_mb": 779.41
+    },
+    "cicids2017_y.npy": {
+      "path": "datasets/processed/cicids2017_y.npy",
+      "sha256": "1fd101489518be8f3cb4942f329baf2d4a004fb5ead5f0ef77163edf7ae5e056",
+      "size_mb": 5.0
+    },
+    "cicids2017_day.npy": {
+      "path": "datasets/processed/cicids2017_day.npy",
+      "sha256": "bb9b294da54b36e9a6c34265fafc02816495e4d23f2662ba8c0c6202f17dd613",
+      "size_mb": 2.5
+    }
+  },
+  "split_manifest": {
+    "created_at": "2026-12-23T10:26:22.276477+00:00",
+    "method": "deduplicated_stratified_70_15_15",
+    "random_seed": 42,
+    "ratios_target": {
+      "train": 0.7,
+      "val": 0.15,
+      "test": 0.15
+    },
+    "counts": {
+      "total": 2498105,
+      "train": 1748675,
+      "val": 374715,
+      "test": 374715
+    },
+    "zero_index_overlap_verified": true,
+    "exact_duplicate_isolation": "Enforced in Phase 10 via 16-byte blake2b feature-vector deduplication before splitting.",
+    "rare_class_notes": [],
+    "per_class_split": {
+      "BENIGN": {
+        "total": 2072961,
+        "train": 1451073,
+        "val": 310944,
+        "test": 310944
+      },
+      "Bot": {
+        "total": 1953,
+        "train": 1367,
+        "val": 293,
+        "test": 293
+      },
+      "DDoS": {
+        "total": 128013,
+        "train": 89609,
+        "val": 19202,
+        "test": 19202
+      },
+      "DoS GoldenEye": {
+        "total": 10282,
+        "train": 7198,
+        "val": 1542,
+        "test": 1542
+      },
+      "DoS Hulk": {
+        "total": 172699,
+        "train": 120889,
+        "val": 25905,
+        "test": 25905
+      },
+      "DoS SlowHTTPTest": {
+        "total": 5228,
+        "train": 3660,
+        "val": 784,
+        "test": 784
+      },
+      "DoS Slowloris": {
+        "total": 5372,
+        "train": 3760,
+        "val": 806,
+        "test": 806
+      },
+      "FTP-Patator": {
+        "total": 5933,
+        "train": 4153,
+        "val": 890,
+        "test": 890
+      },
+      "Heartbleed": {
+        "total": 11,
+        "train": 7,
+        "val": 2,
+        "test": 2
+      },
+      "Infiltration": {
+        "total": 36,
+        "train": 26,
+        "val": 5,
+        "test": 5
+      },
+      "PortScan": {
+        "total": 90255,
+        "train": 63179,
+        "val": 13538,
+        "test": 13538
+      },
+      "SSH-Patator": {
+        "total": 3219,
+        "train": 2253,
+        "val": 483,
+        "test": 483
+      },
+      "Web Attack-Brute Force": {
+        "total": 1470,
+        "train": 1030,
+        "val": 220,
+        "test": 220
+      },
+      "Web Attack-SQL Injection": {
+        "total": 21,
+        "train": 15,
+        "val": 3,
+        "test": 3
+      },
+      "Web Attack-XSS": {
+        "total": 652,
+        "train": 456,
+        "val": 98,
+        "test": 98
+      }
+    },
+    "class_capture_day_indices": {
+      "BENIGN": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "Bot": [
+        5
+      ],
+      "DDoS": [
+        7
+      ],
+      "DoS GoldenEye": [
+        2
+      ],
+      "DoS Hulk": [
+        2
+      ],
+      "DoS SlowHTTPTest": [
+        2
+      ],
+      "DoS Slowloris": [
+        2
+      ],
+      "FTP-Patator": [
+        1
+      ],
+      "Heartbleed": [
+        2
+      ],
+      "Infiltration": [
+        4
+      ],
+      "PortScan": [
+        6
+      ],
+      "SSH-Patator": [
+        1
+      ],
+      "Web Attack-Brute Force": [
+        3
+      ],
+      "Web Attack-SQL Injection": [
+        3
+      ],
+      "Web Attack-XSS": [
+        3
+      ]
+    },
+    "limitations": [
+      "Several CIC-IDS2017 attack classes occur on a single capture day (see class_capture_day_indices); stratified splits measure in-distribution generalisation across flows, while cross-day temporal generalisation is limited by single-day attack capture design.",
+      "Exact duplicate removal prevents identical flow vectors from appearing across train/val/test, but near-duplicate flows generated within the same attack burst may still share statistical similarity."
+    ]
+  }
+}

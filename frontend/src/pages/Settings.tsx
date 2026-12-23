@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Settings, Shield, Database, Cpu, Server, CheckCircle, XCircle, Info } from 'lucide-react';
+import { Settings, Shield, Database, Cpu, Server, CheckCircle, XCircle, Info, AlertCircle } from 'lucide-react';
 import client from '../api/client';
 import { PageHeader, Spinner } from '../components/shared';
 import { useAuth } from '../context/AuthContext';
@@ -10,40 +10,62 @@ interface HealthData {
   version: string;
 }
 
-const ALL_DATASET_CLASSES = [
-  'BENIGN', 'DDoS', 'DoS Hulk', 'DoS GoldenEye', 'DoS Slowloris',
-  'DoS SlowHTTPTest', 'FTP-Patator', 'SSH-Patator', 'PortScan',
-  'Bot', 'Infiltration', 'Web Attack-Brute Force',
-  'Web Attack-XSS', 'Web Attack-SQL Injection',
-];
+interface SystemInfo {
+  database: { engine: string; name: string; connected: boolean };
+  counts: { events: number; alerts: number; users: number };
+  models: {
+    loaded: boolean;
+    active: { name: string; version: string; algorithm: string; accuracy: number | null; f1_score: number | null; macro_f1: number | null; precision: number | null; recall: number | null }[];
+  };
+  risk_config: {
+    weights: Record<string, number>;
+    severity_bands: { label: string; min: number; max: number }[];
+    alert_threshold: number;
+    response_mode: string;
+    token_expire_minutes: number;
+  };
+  dataset_classes: string[];
+}
 
-const SEVERITY_BANDS = [
-  { range: '0 – 29', label: 'LOW', color: '#888888', desc: 'Negligible threat, monitor only' },
-  { range: '30 – 59', label: 'MEDIUM', color: '#FFB000', desc: 'Investigate within 24h' },
-  { range: '60 – 79', label: 'HIGH', color: '#FF6B00', desc: 'Respond within 1 hour' },
-  { range: '80 – 100', label: 'CRITICAL', color: '#FF3131', desc: 'Immediate response required' },
-];
+const BAND_META: Record<string, { color: string; desc: string }> = {
+  LOW: { color: '#888888', desc: 'Negligible threat, monitor only' },
+  MEDIUM: { color: '#FFB000', desc: 'Investigate within 24h' },
+  HIGH: { color: '#FF6B00', desc: 'Respond within 1 hour' },
+  CRITICAL: { color: '#FF3131', desc: 'Immediate response required' },
+};
 
-const RISK_WEIGHTS = [
-  { component: 'Severity', weight: '35%', description: 'Mapped attack severity (1–10 scale)' },
-  { component: 'Confidence', weight: '25%', description: 'Model classification confidence' },
-  { component: 'Anomaly Score', weight: '20%', description: 'Isolation Forest output (0–1)' },
-  { component: 'Frequency', weight: '10%', description: 'Attack occurrence count' },
-  { component: 'Asset Criticality', weight: '10%', description: 'Target asset criticality level' },
-];
+const WEIGHT_META: Record<string, { label: string; description: string }> = {
+  attack_severity: { label: 'Severity', description: 'Mapped attack severity (0–10 scale)' },
+  model_confidence: { label: 'Confidence', description: 'Model classification confidence (0–1)' },
+  anomaly_score: { label: 'Anomaly Score', description: 'Isolation Forest output (0–1)' },
+  attack_frequency: { label: 'Frequency', description: 'Attack occurrence count (0–100)' },
+  asset_criticality: { label: 'Asset Criticality', description: 'Target asset criticality level (1–5)' },
+};
 
 export default function SettingsPage() {
   const { user } = useAuth();
   const [health, setHealth] = useState<HealthData | null>(null);
+  const [info, setInfo] = useState<SystemInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
 
   const checkHealth = async () => {
     setChecking(true);
     try {
-      const res = await client.get('/health');
-      setHealth(res.data);
-    } catch {
+      const [hRes, iRes] = await Promise.all([
+        client.get('/health'),
+        client.get('/system/info'),
+      ]);
+      setHealth(hRes.data);
+      setInfo(iRes.data);
+      setError(null);
+    } catch (err: any) {
       setHealth(null);
+      setInfo(null);
+      const msg = err.response?.data?.detail?.error?.message
+        || err.response?.data?.detail
+        || 'Unable to fetch system status from backend API.';
+      setError(typeof msg === 'string' ? msg : 'Unable to fetch system status from backend API.');
     } finally {
       setChecking(false);
     }
@@ -51,9 +73,38 @@ export default function SettingsPage() {
 
   useEffect(() => { checkHealth(); }, []);
 
+  const stage1 = info?.models.active.find(m => m.algorithm.toLowerCase().includes('isolation'));
+  const stage2 = info?.models.active.find(m => !m.algorithm.toLowerCase().includes('isolation'));
+  const riskWeights = info
+    ? Object.entries(info.risk_config.weights).map(([key, weight]) => ({
+        component: WEIGHT_META[key]?.label || key,
+        weight: `${Math.round(weight * 100)}%`,
+        description: WEIGHT_META[key]?.description || '',
+      }))
+    : [];
+  const severityBands = info
+    ? info.risk_config.severity_bands.map(b => ({
+        range: `${b.min} – ${b.max}`,
+        label: b.label,
+        color: BAND_META[b.label]?.color || '#888888',
+        desc: BAND_META[b.label]?.desc || '',
+      }))
+    : [];
+  const datasetClasses = info?.dataset_classes || [];
+
   return (
     <div className="p-8 pb-20 max-w-4xl mx-auto fade-in">
       <PageHeader title="Settings" subtitle="System configuration · model info · dataset reference" />
+
+      {error && (
+        <div className="flex items-center justify-between gap-3 p-4 rounded-xl mb-5 text-sm bg-[#181818] border border-red-500/40">
+          <div className="flex items-center gap-2 text-[#FF3131]">
+            <AlertCircle size={16} />
+            <span>{error}</span>
+          </div>
+          <button onClick={checkHealth} className="btn btn-ghost btn-sm">Retry</button>
+        </div>
+      )}
 
       {/* System Status */}
       <section className="glass-panel p-6 mb-5">
@@ -75,9 +126,24 @@ export default function SettingsPage() {
               icon: health ? <CheckCircle size={16} className="text-[#FF3131]" /> : <XCircle size={16} className="text-[#E50914]" />,
               sub: health ? `v${health.version}` : 'Not reachable',
             },
-            { label: 'Database', value: 'SQLite', icon: <Database size={16} className="text-[#FF6B00]" />, sub: 'ainids.db' },
-            { label: 'Stage 1 Model', value: 'Active', icon: <Cpu size={16} className="text-[#E50914]" />, sub: 'Isolation Forest' },
-            { label: 'Stage 2 Model', value: 'Active', icon: <Cpu size={16} className="text-[#FF3131]" />, sub: 'Random Forest' },
+            {
+              label: 'Database',
+              value: info ? (info.database.connected ? info.database.engine : 'Disconnected') : '—',
+              icon: <Database size={16} className="text-[#FF6B00]" />,
+              sub: info ? `${info.database.name} · ${info.counts.events} events` : '—',
+            },
+            {
+              label: 'Stage 1 Model',
+              value: info ? (info.models.loaded ? 'Active' : 'Not Trained') : '—',
+              icon: <Cpu size={16} className="text-[#E50914]" />,
+              sub: stage1?.f1_score != null ? `IF · F1 ${(stage1.f1_score * 100).toFixed(1)}%` : 'Isolation Forest',
+            },
+            {
+              label: 'Stage 2 Model',
+              value: info ? (info.models.loaded ? 'Active' : 'Not Trained') : '—',
+              icon: <Cpu size={16} className="text-[#FF3131]" />,
+              sub: stage2?.accuracy != null ? `Classifier · Acc ${(stage2.accuracy * 100).toFixed(1)}%` : 'Random Forest',
+            },
           ].map(({ label, value, icon, sub }) => (
             <div key={label} className="rounded-xl p-4 bg-[#181818] border border-[#262626]">
               <div className="flex items-center gap-2 mb-2">{icon}<span className="text-xs text-[#888888]">{label}</span></div>
@@ -108,7 +174,7 @@ export default function SettingsPage() {
         </div>
         <div className="mt-4 p-3 rounded-lg text-xs text-[#888888] bg-[#181818] border border-[#262626]">
           <Info size={12} className="inline mr-1.5 text-[#E50914]" />
-          Token expires per the server's ACCESS_TOKEN_EXPIRE_MINUTES setting. Rate-limited to 5 login attempts per 60 seconds.
+          Token expires after {info?.risk_config.token_expire_minutes ?? '—'} minutes. Rate-limited to 5 login attempts per 60 seconds.
         </div>
       </section>
 
@@ -132,7 +198,7 @@ export default function SettingsPage() {
               </tr>
             </thead>
             <tbody>
-              {RISK_WEIGHTS.map((r) => (
+              {riskWeights.map((r) => (
                 <tr key={r.component}>
                   <td className="font-semibold text-[#F5F5F5]">{r.component}</td>
                   <td><span className="badge badge-new">{r.weight}</span></td>
@@ -145,7 +211,7 @@ export default function SettingsPage() {
 
         <h4 className="text-sm font-semibold text-[#F5F5F5] mb-3">Severity Bands</h4>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {SEVERITY_BANDS.map((b) => (
+          {severityBands.map((b) => (
             <div key={b.label} className="rounded-xl p-4 text-center bg-[#181818] border border-[#262626]">
               <div className="text-lg font-bold font-mono mb-1" style={{ color: b.color }}>{b.range}</div>
               <div className="text-xs font-bold uppercase tracking-wider mb-1.5" style={{ color: b.color }}>{b.label}</div>
@@ -161,11 +227,11 @@ export default function SettingsPage() {
           <Database size={16} className="text-[#FF6B00]" />
           <div>
             <h3 className="text-base font-semibold text-[#F5F5F5]">CIC-IDS2017 Dataset Classes</h3>
-            <p className="text-xs text-[#888888] mt-0.5">{ALL_DATASET_CLASSES.length} classes · University of New Brunswick</p>
+            <p className="text-xs text-[#888888] mt-0.5">{datasetClasses.length} classes · University of New Brunswick</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {ALL_DATASET_CLASSES.map((cls) => (
+          {datasetClasses.map((cls) => (
             <span key={cls} className="badge"
               style={{
                 background: cls === 'BENIGN' ? 'rgba(136,136,136,0.15)' : 'rgba(229,9,20,0.15)',

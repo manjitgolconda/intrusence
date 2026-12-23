@@ -4,51 +4,9 @@ import {
   PieChart, Pie, Cell, Legend, BarChart, Bar, RadarChart, Radar,
   PolarGrid, PolarAngleAxis, PolarRadiusAxis
 } from 'recharts';
-import { BarChart3, RefreshCw, TrendingUp, PieChart as PieIcon, Radar as RadarIcon } from 'lucide-react';
+import { BarChart3, RefreshCw, TrendingUp, PieChart as PieIcon, Radar as RadarIcon, AlertCircle } from 'lucide-react';
 import client from '../api/client';
 import { getThreatColor, CHART_TOOLTIP_STYLE, Spinner, PageHeader } from '../components/shared';
-
-// Demo analytics data
-const DEMO_THREAT_PIE = [
-  { name: 'DDoS', value: 87 },
-  { name: 'DoS Hulk', value: 52 },
-  { name: 'PortScan', value: 43 },
-  { name: 'Bot', value: 29 },
-  { name: 'Web Attack-SQL Injection', value: 18 },
-  { name: 'SSH-Patator', value: 14 },
-  { name: 'FTP-Patator', value: 11 },
-  { name: 'Web Attack-XSS', value: 9 },
-  { name: 'Infiltration', value: 6 },
-  { name: 'Web Attack-Brute Force', value: 5 },
-];
-
-const DEMO_HOURLY = Array.from({ length: 24 }, (_, i) => ({
-  hour: `${String(i).padStart(2, '0')}:00`,
-  benign: Math.floor(Math.random() * 3000 + 500),
-  malicious: Math.floor(Math.random() * 200 + 10),
-  risk: Math.floor(Math.random() * 80 + 5),
-}));
-
-const DEMO_SEVERITY_TREND = [
-  { time: '08:00', critical: 2, high: 5, medium: 12, low: 45 },
-  { time: '09:00', critical: 4, high: 8, medium: 18, low: 52 },
-  { time: '10:00', critical: 1, high: 12, medium: 25, low: 60 },
-  { time: '11:00', critical: 7, high: 15, medium: 22, low: 48 },
-  { time: '12:00', critical: 3, high: 9, medium: 16, low: 55 },
-  { time: '13:00', critical: 5, high: 11, medium: 20, low: 62 },
-  { time: '14:00', critical: 2, high: 7, medium: 14, low: 58 },
-  { time: '15:00', critical: 8, high: 18, medium: 28, low: 70 },
-];
-
-const DEMO_RADAR = [
-  { subject: 'DDoS', A: 85 },
-  { subject: 'DoS', A: 65 },
-  { subject: 'PortScan', A: 40 },
-  { subject: 'Bot', A: 55 },
-  { subject: 'Web Attack', A: 35 },
-  { subject: 'Brute Force', A: 48 },
-  { subject: 'Infiltration', A: 20 },
-];
 
 const CUSTOM_PIE_LABEL = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }: any) => {
   if (percent < 0.05) return null;
@@ -64,12 +22,12 @@ const CUSTOM_PIE_LABEL = ({ cx, cy, midAngle, innerRadius, outerRadius, percent 
 };
 
 export default function AnalyticsPage() {
-  const [threatDist, setThreatDist] = useState(DEMO_THREAT_PIE);
-  const [hourly, setHourly] = useState(DEMO_HOURLY);
-  const [severityTrend, setSeverityTrend] = useState(DEMO_SEVERITY_TREND);
-  const [radarData, setRadarData] = useState(DEMO_RADAR);
-  const [loading, setLoading] = useState(false);
-  const [isDemo, setIsDemo] = useState(true);
+  const [threatDist, setThreatDist] = useState<{ name: string; value: number }[]>([]);
+  const [hourly, setHourly] = useState<any[]>([]);
+  const [severityTrend, setSeverityTrend] = useState<any[]>([]);
+  const [radarData, setRadarData] = useState<{ subject: string; A: number }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
@@ -81,12 +39,16 @@ export default function AnalyticsPage() {
         client.get('/analytics/radar'),
       ]);
 
-      if (td.data.length > 0)  { setThreatDist(td.data); setIsDemo(false); }
-      if (hr.data.length > 0)  { setHourly(hr.data); }
-      if (sv.data.length > 0)  { setSeverityTrend(sv.data); }
-      if (rd.data.length > 0)  { setRadarData(rd.data); }
-    } catch {
-      setIsDemo(true);
+      setThreatDist(td.data);
+      setHourly(hr.data);
+      setSeverityTrend(sv.data);
+      setRadarData(rd.data);
+      setError(null);
+    } catch (err: any) {
+      const msg = err.response?.data?.detail?.error?.message
+        || err.response?.data?.detail
+        || 'Unable to load analytics data from backend API.';
+      setError(typeof msg === 'string' ? msg : 'Unable to load analytics data from backend API.');
     } finally {
       setLoading(false);
     }
@@ -94,17 +56,37 @@ export default function AnalyticsPage() {
 
   useEffect(() => { fetchData(); }, []);
 
+  if (loading && threatDist.length === 0 && hourly.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center min-h-[60vh]">
+        <div className="flex flex-col items-center gap-4">
+          <Spinner size={32} />
+          <p className="text-sm text-[#888888]">Loading analytics...</p>
+        </div>
+      </div>
+    );
+  }
+
   const totalThreats = threatDist.reduce((s, d) => s + d.value, 0);
 
   return (
     <div className="p-8 pb-20 max-w-screen-2xl mx-auto fade-in">
       <PageHeader title="Analytics" subtitle="Threat intelligence · statistical breakdown · trend analysis">
-        {isDemo && <span className="badge badge-demo">◈ DEMO</span>}
         <button onClick={fetchData} disabled={loading} className="btn btn-ghost btn-sm">
           {loading ? <Spinner size={13} /> : <RefreshCw size={13} />}
           Refresh
         </button>
       </PageHeader>
+
+      {error && (
+        <div className="flex items-center justify-between gap-3 p-4 rounded-xl mb-5 text-sm bg-[#181818] border border-red-500/40">
+          <div className="flex items-center gap-2 text-[#FF3131]">
+            <AlertCircle size={16} />
+            <span>{error}</span>
+          </div>
+          <button onClick={fetchData} className="btn btn-ghost btn-sm">Retry</button>
+        </div>
+      )}
 
       {/* ── Row 1: Pie + Radar ────────────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">

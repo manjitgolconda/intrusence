@@ -18,10 +18,16 @@ class TokenResponse(BaseModel):
     user: "UserResponse"
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=8, max_length=128)
+    new_password: str = Field(..., min_length=10, max_length=128)
+
+
 class UserResponse(BaseModel):
     id: int
     username: str
     role: str
+    must_change_password: bool = False
     created_at: datetime
 
     class Config:

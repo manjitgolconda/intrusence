@@ -5,10 +5,10 @@ Reads settings from environment variables (via .env file).
 The app refuses to start if SECRET_KEY is missing or set to the placeholder.
 """
 
+from functools import lru_cache
 from pydantic_settings import BaseSettings
 from pydantic import field_validator
 from typing import List
-import os
 
 
 class Settings(BaseSettings):
@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     MAX_UPLOAD_MB: int = 200
 
     # ---- Detection ----
-    ALERT_THRESHOLD: int = 30  # risk score 0-100
+    ALERT_THRESHOLD: int = 25  # risk score 0-100 (matches MEDIUM band 25-49)
 
     # ---- Response ----
     RESPONSE_MODE: str = "dry-run"  # "dry-run" | "enabled"
@@ -55,6 +55,7 @@ class Settings(BaseSettings):
         case_sensitive = True
 
 
+@lru_cache()
 def get_settings() -> Settings:
     """Return a cached Settings instance."""
     return Settings()

@@ -1,0 +1,9 @@
+# Research Limitations & Threats to Validity
+
+1. **Single-Day Attack Capture Coupling**: In CIC-IDS2017, most attack classes occur exclusively on a single capture day (e.g., DDoS on Friday afternoon, Heartbleed on Wednesday). Stratified deduplicated splits prevent exact-duplicate leakage but cannot fully eliminate temporal/session context correlation.
+2. **Ultra-Rare Attack Classes**: `Heartbleed` (11 cleaned rows, 2 test), `Web Attack-SQL Injection` (21 cleaned rows, 3 test), and `Infiltration` (36 cleaned rows, 5 test) have very small test support, causing high variance in per-class F1 and pulling down macro-F1 relative to weighted-F1.
+3. **Training Subset for Final RF Fit**: Due to the 16 GB RAM budget (~3.9 GB free at training start), the final Random Forest fit used 900,000 rows (`100%` of the 11 smaller classes and `0.5079` stratified ratio on the 4 largest classes: `BENIGN`, `DoS Hulk`, `DDoS`, `PortScan`).
+4. **Offline Benchmark vs Live Traffic**: High benchmark metrics on CIC-IDS2017 MUST NOT be claimed as live-network detection accuracy. Live traffic exhibits concept drift, encrypted payloads, and differing MTU/timeout characteristics.
+5. **CICFlowMeter Quirks**: Original CIC-IDS2017 CSVs contain negative header-length overflows (35 rows in `Fwd Header Length`), binary `{0,1}` TCP flags, and constant-zero bulk columns. Live extraction aligns with CIC-IDS2017's binary flags and integer `Down/Up Ratio` while computing valid non-negative header bytes.
+6. **Project-Defined Risk Weights**: The 5-factor Risk Score weights `(0.30, 0.25, 0.20, 0.15, 0.10)` are initial project-defined heuristics. Sensitivity analysis is provided in Experiment 4.
+7. **Passive Monitoring Scope**: Host-interface capture observes only traffic traversing the selected adapter (or SPAN/mirror port), not the entire LAN.

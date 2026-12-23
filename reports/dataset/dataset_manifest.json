@@ -1,0 +1,59 @@
+{
+  "generated_at": "2026-12-23T10:24:39.894070+00:00",
+  "dataset_name": "CIC-IDS2017",
+  "primary_source": "MachineLearningCSV",
+  "raw_files_sha256": {
+    "Monday-WorkingHours.pcap_ISCX.csv": "852c4beb34eda186f32561fa79df7a0747e92e1a6535b01270820dd9ffe17f34",
+    "Tuesday-WorkingHours.pcap_ISCX.csv": "52b8692ae8c7d2ed04671fe2b98335693c0a92c7ab157d8c8b534d6523080851",
+    "Wednesday-workingHours.pcap_ISCX.csv": "893c27dc968bf7a8adef1689f90be55ca4a4dc3088fb63d6ff247ac56856df2a",
+    "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv": "d67066211fb1689c78406f1506f4c44704ecb92088353d5c96d96d6474eb819d",
+    "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv": "6bcda3857c2504676034e3ea57762d38393cc734cb377a726bd5cb153961b1b5",
+    "Friday-WorkingHours-Morning.pcap_ISCX.csv": "53a41c24d570ea83b7ac55b2e94df94e7a8216aeb80a2af0246b6bc8bb543000",
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv": "ca1824c51bfbb7b3c72290a11be04366ba8815878c6a1cc5c44cb1cee269e99b",
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv": "6ff1580f5f81c0ae28a26f7631721018577f5f7c5e0feac28b795fcfe7b411ee"
+  },
+  "total_raw_rows": 2830743,
+  "total_valid_labelled_rows": 2830743,
+  "total_cleaned_rows": 2498105,
+  "n_features": 78,
+  "n_classes": 15,
+  "classes": [
+    "BENIGN",
+    "Bot",
+    "DDoS",
+    "DoS GoldenEye",
+    "DoS Hulk",
+    "DoS SlowHTTPTest",
+    "DoS Slowloris",
+    "FTP-Patator",
+    "Heartbleed",
+    "Infiltration",
+    "PortScan",
+    "SSH-Patator",
+    "Web Attack-Brute Force",
+    "Web Attack-SQL Injection",
+    "Web Attack-XSS"
+  ],
+  "exact_duplicates_removed": 326340,
+  "conflicting_hash_groups": 719,
+  "conflicting_rows_removed": 719,
+  "missing_label_rows_removed": 0,
+  "all_nan_rows_removed": 0,
+  "processed_artifacts": {
+    "cicids2017_X.npy": {
+      "path": "datasets/processed/cicids2017_X.npy",
+      "sha256": "8d925c0fdfffedd0b75d21f081c0bd132a9453bad8829934e7f06686a02511ef",
+      "size_mb": 779.41
+    },
+    "cicids2017_y.npy": {
+      "path": "datasets/processed/cicids2017_y.npy",
+      "sha256": "1fd101489518be8f3cb4942f329baf2d4a004fb5ead5f0ef77163edf7ae5e056",
+      "size_mb": 5.0
+    },
+    "cicids2017_day.npy": {
+      "path": "datasets/processed/cicids2017_day.npy",
+      "sha256": "bb9b294da54b36e9a6c34265fafc02816495e4d23f2662ba8c0c6202f17dd613",
+      "size_mb": 2.5
+    }
+  }
+}

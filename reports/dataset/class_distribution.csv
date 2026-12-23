@@ -1,0 +1,16 @@
+label,raw_count,raw_pct,cleaned_count,cleaned_pct,exact_duplicates_removed,conflict_group_hits,capture_files
+BENIGN,2273097,80.30037,2072961,82.98134,199396,631,Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv; Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv; Friday-WorkingHours-Morning.pcap_ISCX.csv; Monday-WorkingHours.pcap_ISCX.csv; Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv; Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv; Tuesday-WorkingHours.pcap_ISCX.csv; Wednesday-workingHours.pcap_ISCX.csv
+DoS Hulk,231073,8.16298,172699,6.9132,53877,87,Wednesday-workingHours.pcap_ISCX.csv
+PortScan,158930,5.61443,90255,3.61294,67622,0,Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv
+DDoS,128027,4.52273,128013,5.1244,8,0,Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv
+DoS GoldenEye,10293,0.36361,10282,0.41159,11,0,Wednesday-workingHours.pcap_ISCX.csv
+FTP-Patator,7938,0.28042,5933,0.2375,2005,0,Tuesday-WorkingHours.pcap_ISCX.csv
+SSH-Patator,5897,0.20832,3219,0.12886,2678,0,Tuesday-WorkingHours.pcap_ISCX.csv
+DoS Slowloris,5796,0.20475,5372,0.21504,422,1,Wednesday-workingHours.pcap_ISCX.csv
+DoS SlowHTTPTest,5499,0.19426,5228,0.20928,271,0,Wednesday-workingHours.pcap_ISCX.csv
+Bot,1966,0.06945,1953,0.07818,13,0,Friday-WorkingHours-Morning.pcap_ISCX.csv
+Web Attack-Brute Force,1507,0.05324,1470,0.05884,37,0,Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv
+Web Attack-XSS,652,0.02303,652,0.0261,0,0,Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv
+Infiltration,36,0.00127,36,0.00144,0,0,Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv
+Web Attack-SQL Injection,21,0.00074,21,0.00084,0,0,Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv
+Heartbleed,11,0.00039,11,0.00044,0,0,Wednesday-workingHours.pcap_ISCX.csv

@@ -1,7 +1,9 @@
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, ShieldAlert, BarChart3, Settings,
-  Activity, LogOut, Bell, User, ChevronRight, Shield
+  Activity, LogOut, Bell, User, ChevronRight, Shield,
+  Network, Radio, GitBranch, Flame, Server, Cpu, FileText, ClipboardList,
+  Share2, Database, Gauge, Microscope, SearchCode
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useState, useEffect } from 'react';
@@ -16,14 +18,20 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
+  const [activeMode, setActiveMode] = useState<string>('IDLE');
+  const [opState, setOpState] = useState<any>(null);
   const [currentTime, setCurrentTime] = useState(new Date());
 
   useEffect(() => {
-    // Fetch health status
-    client.get('/health').then(r => setSystemStatus(r.data)).catch(() => setSystemStatus(null));
-    // Clock
+    const fetchStatus = () => {
+      client.get('/health').then(r => setSystemStatus(r.data)).catch(() => setSystemStatus(null));
+      client.get('/monitoring/status').then(r => setActiveMode(r.data?.active_mode || 'IDLE')).catch(() => {});
+      client.get('/ml/operational-state').then(r => setOpState(r.data)).catch(() => {});
+    };
+    fetchStatus();
+    const sTimer = setInterval(fetchStatus, 5000);
     const t = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(t);
+    return () => { clearInterval(t); clearInterval(sTimer); };
   }, []);
 
   const handleLogout = () => {
@@ -53,15 +61,31 @@ export default function Layout() {
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 py-6 px-3 flex flex-col gap-1 overflow-y-auto">
-          <p className="text-[10px] font-semibold text-[#888888] uppercase tracking-widest px-3 mb-2">Navigation</p>
-          <NavItem to="/dashboard" icon={<LayoutDashboard size={16} />} label="Dashboard" />
-          <NavItem to="/events" icon={<ShieldAlert size={16} />} label="Security Events" />
-          <NavItem to="/alerts" icon={<Bell size={16} />} label="Alerts" />
-          <NavItem to="/analytics" icon={<BarChart3 size={16} />} label="Analytics" />
-          <div className="my-3 border-t border-[#262626]" />
-          <p className="text-[10px] font-semibold text-[#888888] uppercase tracking-widest px-3 mb-2">System</p>
-          <NavItem to="/settings" icon={<Settings size={16} />} label="Settings" />
+        <nav className="flex-1 py-4 px-3 flex flex-col gap-0.5 overflow-y-auto">
+          <p className="text-[10px] font-semibold text-[#888888] uppercase tracking-widest px-3 mb-1.5">Monitoring</p>
+          <NavItem to="/dashboard" icon={<LayoutDashboard size={15} />} label="Overview" />
+          <NavItem to="/interfaces" icon={<Network size={15} />} label="Network Interfaces" />
+          <NavItem to="/live-traffic" icon={<Radio size={15} />} label="Live Traffic" />
+          <NavItem to="/flows" icon={<GitBranch size={15} />} label="Active Flows" />
+          <NavItem to="/flow-investigation" icon={<SearchCode size={15} />} label="Flow Investigation" />
+          <NavItem to="/topology" icon={<Share2 size={15} />} label="Network Topology" />
+          <div className="my-2 border-t border-[#262626]" />
+          <p className="text-[10px] font-semibold text-[#888888] uppercase tracking-widest px-3 mb-1.5">Detection & SOC</p>
+          <NavItem to="/threats" icon={<ShieldAlert size={15} />} label="Threat Detection" />
+          <NavItem to="/alerts" icon={<Bell size={15} />} label="Security Alerts" />
+          <NavItem to="/incidents" icon={<Flame size={15} />} label="Incidents" />
+          <NavItem to="/events" icon={<Activity size={15} />} label="Historical Events" />
+          <div className="my-2 border-t border-[#262626]" />
+          <p className="text-[10px] font-semibold text-[#888888] uppercase tracking-widest px-3 mb-1.5">Intelligence</p>
+          <NavItem to="/analytics" icon={<BarChart3 size={15} />} label="Risk Analytics" />
+          <NavItem to="/ml-analytics" icon={<Cpu size={15} />} label="ML Analytics" />
+          <NavItem to="/datasets" icon={<Database size={15} />} label="Datasets" />
+          <NavItem to="/research" icon={<Microscope size={15} />} label="Research" />
+          <NavItem to="/performance" icon={<Gauge size={15} />} label="Performance" />
+          <NavItem to="/assets" icon={<Server size={15} />} label="Assets" />
+          <NavItem to="/reports" icon={<FileText size={15} />} label="Reports" />
+          <NavItem to="/audit-logs" icon={<ClipboardList size={15} />} label="Audit Logs" />
+          <NavItem to="/settings" icon={<Settings size={15} />} label="Settings" />
         </nav>
 
         {/* System Status */}
@@ -77,7 +101,9 @@ export default function Layout() {
             <div className="text-[10px] font-mono text-[#888888]">
               {currentTime.toLocaleTimeString('en-GB', { hour12: false })} UTC+05:30
             </div>
-            <div className="text-[10px] text-[#888888] mt-0.5">CIC-IDS2017 · v1.0.0</div>
+            <div className="text-[10px] text-[#888888] mt-0.5">
+              CIC-IDS2017 · {systemStatus ? `v${systemStatus.version}` : 'offline'}
+            </div>
           </div>
 
           {/* User info */}
@@ -105,9 +131,22 @@ export default function Layout() {
           style={{ borderBottom: '1px solid #262626', background: 'rgba(5,5,5,0.95)', backdropFilter: 'blur(10px)' }}>
           <div className="flex items-center gap-2 text-xs text-[#888888]">
             <Activity size={12} className="text-[#E50914]" />
-            <span>Real-time monitoring</span>
-            <ChevronRight size={10} />
-            <span className="text-[#F5F5F5]">CIC-IDS2017 Dataset Classes Active</span>
+            <span className={`badge ${activeMode === 'LIVE' ? 'badge-live' : activeMode === 'DEMO' ? 'badge-demo' : 'badge-low'}`}>
+              {activeMode === 'LIVE' ? 'LIVE MODE' : activeMode === 'DEMO' ? 'DEMO MODE' : 'CAPTURE STOPPED'}
+            </span>
+            {opState?.model_version && (
+              <span className="px-2 py-0.5 rounded-md font-mono text-[10px] bg-[#181818] border border-[#262626] text-[#F5F5F5]">
+                {opState.model_version}
+              </span>
+            )}
+            {opState?.dataset_type && (
+              <span className="px-2 py-0.5 rounded-md font-mono text-[10px] bg-[#111111] border border-[#262626] text-[#888888] uppercase">
+                {opState.dataset_type}
+              </span>
+            )}
+            <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${opState?.live_eligible ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' : 'bg-amber-500/10 text-[#FFB000] border-amber-500/30'}`}>
+              {opState?.live_eligible ? 'MODEL VALIDATED' : 'MODEL UNAVAILABLE'}
+            </span>
           </div>
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">

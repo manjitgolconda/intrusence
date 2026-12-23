@@ -1,0 +1,197 @@
+{
+  "version": "v3.0-cicids2017",
+  "random_seed": 42,
+  "n_jobs": 2,
+  "if_best_params": {
+    "n_estimators": 150,
+    "max_samples": 512,
+    "max_features": 0.8,
+    "contamination": 0.05
+  },
+  "if_sampling": {
+    "sampled": true,
+    "kept": 400000,
+    "original": 1451073,
+    "ratio": 0.2757
+  },
+  "rf_best_params": {
+    "n_estimators": 150,
+    "max_depth": 30,
+    "min_samples_split": 2,
+    "min_samples_leaf": 1,
+    "max_features": "sqrt",
+    "class_weight": "balanced_subsample"
+  },
+  "rf_tune_sampling": {
+    "sampled": true,
+    "ratio": 0.1168,
+    "kept": 204238,
+    "original": 1748675,
+    "per_class_id": {
+      "1": {
+        "orig": 1367,
+        "kept": 1367,
+        "ratio": 1.0
+      },
+      "5": {
+        "orig": 3660,
+        "kept": 3660,
+        "ratio": 1.0
+      },
+      "6": {
+        "orig": 3760,
+        "kept": 3760,
+        "ratio": 1.0
+      },
+      "7": {
+        "orig": 4153,
+        "kept": 4153,
+        "ratio": 1.0
+      },
+      "8": {
+        "orig": 7,
+        "kept": 7,
+        "ratio": 1.0
+      },
+      "9": {
+        "orig": 26,
+        "kept": 26,
+        "ratio": 1.0
+      },
+      "11": {
+        "orig": 2253,
+        "kept": 2253,
+        "ratio": 1.0
+      },
+      "12": {
+        "orig": 1030,
+        "kept": 1030,
+        "ratio": 1.0
+      },
+      "13": {
+        "orig": 15,
+        "kept": 15,
+        "ratio": 1.0
+      },
+      "14": {
+        "orig": 456,
+        "kept": 456,
+        "ratio": 1.0
+      },
+      "0": {
+        "orig": 1451073,
+        "kept": 153551,
+        "ratio": 0.1058
+      },
+      "2": {
+        "orig": 89609,
+        "kept": 9482,
+        "ratio": 0.1058
+      },
+      "3": {
+        "orig": 7198,
+        "kept": 5000,
+        "ratio": 0.6946
+      },
+      "4": {
+        "orig": 120889,
+        "kept": 12792,
+        "ratio": 0.1058
+      },
+      "10": {
+        "orig": 63179,
+        "kept": 6686,
+        "ratio": 0.1058
+      }
+    }
+  },
+  "rf_final_sampling": {
+    "sampled": true,
+    "ratio": 0.5147,
+    "kept": 900000,
+    "original": 1748675,
+    "per_class_id": {
+      "1": {
+        "orig": 1367,
+        "kept": 1367,
+        "ratio": 1.0
+      },
+      "3": {
+        "orig": 7198,
+        "kept": 7198,
+        "ratio": 1.0
+      },
+      "5": {
+        "orig": 3660,
+        "kept": 3660,
+        "ratio": 1.0
+      },
+      "6": {
+        "orig": 3760,
+        "kept": 3760,
+        "ratio": 1.0
+      },
+      "7": {
+        "orig": 4153,
+        "kept": 4153,
+        "ratio": 1.0
+      },
+      "8": {
+        "orig": 7,
+        "kept": 7,
+        "ratio": 1.0
+      },
+      "9": {
+        "orig": 26,
+        "kept": 26,
+        "ratio": 1.0
+      },
+      "11": {
+        "orig": 2253,
+        "kept": 2253,
+        "ratio": 1.0
+      },
+      "12": {
+        "orig": 1030,
+        "kept": 1030,
+        "ratio": 1.0
+      },
+      "13": {
+        "orig": 15,
+        "kept": 15,
+        "ratio": 1.0
+      },
+      "14": {
+        "orig": 456,
+        "kept": 456,
+        "ratio": 1.0
+      },
+      "0": {
+        "orig": 1451073,
+        "kept": 737063,
+        "ratio": 0.5079
+      },
+      "2": {
+        "orig": 89609,
+        "kept": 45516,
+        "ratio": 0.5079
+      },
+      "4": {
+        "orig": 120889,
+        "kept": 61405,
+        "ratio": 0.5079
+      },
+      "10": {
+        "orig": 63179,
+        "kept": 32091,
+        "ratio": 0.5079
+      }
+    }
+  },
+  "hardware": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "cpu_count": 8,
+    "ram_total_gb": 16.95,
+    "note": "scikit-learn RandomForestClassifier and IsolationForest train on CPU (not GPU)."
+  }
+}

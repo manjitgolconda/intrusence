@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 
 from backend.db.session import get_db
 from backend.db.models import User
-from backend.schemas.auth import LoginRequest, TokenResponse, UserResponse
+from backend.schemas.auth import ChangePasswordRequest, LoginRequest, TokenResponse, UserResponse
 from backend.utils.security import (
-    verify_password, create_access_token, get_current_user,
+    verify_password, hash_password, create_access_token, get_current_user, record_audit_log,
 )
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
@@ -75,3 +75,24 @@ def login(body: LoginRequest, request: Request, db: Session = Depends(get_db)):
 def get_me(current_user: User = Depends(get_current_user)):
     """Return the currently authenticated user's info."""
     return UserResponse.model_validate(current_user)
+
+
+@router.post("/change-password")
+def change_password(
+    body: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Securely update the authenticated user's password and clear must_change_password."""
+    if not verify_password(body.current_password, current_user.password_hash):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    if body.new_password == body.current_password:
+        raise HTTPException(status_code=400, detail="New password must differ from current password.")
+    current_user.password_hash = hash_password(body.new_password)
+    current_user.must_change_password = False
+    db.commit()
+    record_audit_log(
+        db, actor=current_user.username, role=current_user.role,
+        action="PASSWORD_CHANGE", resource=f"user:{current_user.username}",
+    )
+    return {"success": True, "message": "Password updated successfully."}

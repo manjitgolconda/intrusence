@@ -1,0 +1,667 @@
+{
+  "model_version": "v3.0-cicids2017",
+  "dataset_type": "cic-ids2017",
+  "dataset_warning": null,
+  "evaluated_at": "2026-12-23T10:41:52.749390+00:00",
+  "split": {
+    "total": 2498105,
+    "train": 1748675,
+    "val": 374715,
+    "test": 374715
+  },
+  "stage1_isolation_forest": {
+    "tn": 293701,
+    "fp": 17243,
+    "fn": 26928,
+    "tp": 36843,
+    "accuracy": 0.88212,
+    "precision": 0.68119,
+    "recall": 0.57774,
+    "f1_score": 0.62522,
+    "specificity": 0.94455,
+    "balanced_accuracy": 0.76114,
+    "false_positive_rate": 0.05545,
+    "false_negative_rate": 0.42226,
+    "roc_auc": 0.81566,
+    "pr_auc": 0.53334,
+    "inference_ms_per_flow": 0.0961,
+    "train_seconds": 53.17,
+    "algorithm": "sklearn.ensemble.IsolationForest",
+    "training_benign_samples": 400000,
+    "threshold_score": 95.0
+  },
+  "stage2_random_forest": {
+    "algorithm": "sklearn.ensemble.RandomForestClassifier",
+    "training_samples": 900000,
+    "training_sampling": {
+      "sampled": true,
+      "ratio": 0.5147,
+      "kept": 900000,
+      "original": 1748675,
+      "per_class_id": {
+        "1": {
+          "orig": 1367,
+          "kept": 1367,
+          "ratio": 1.0
+        },
+        "3": {
+          "orig": 7198,
+          "kept": 7198,
+          "ratio": 1.0
+        },
+        "5": {
+          "orig": 3660,
+          "kept": 3660,
+          "ratio": 1.0
+        },
+        "6": {
+          "orig": 3760,
+          "kept": 3760,
+          "ratio": 1.0
+        },
+        "7": {
+          "orig": 4153,
+          "kept": 4153,
+          "ratio": 1.0
+        },
+        "8": {
+          "orig": 7,
+          "kept": 7,
+          "ratio": 1.0
+        },
+        "9": {
+          "orig": 26,
+          "kept": 26,
+          "ratio": 1.0
+        },
+        "11": {
+          "orig": 2253,
+          "kept": 2253,
+          "ratio": 1.0
+        },
+        "12": {
+          "orig": 1030,
+          "kept": 1030,
+          "ratio": 1.0
+        },
+        "13": {
+          "orig": 15,
+          "kept": 15,
+          "ratio": 1.0
+        },
+        "14": {
+          "orig": 456,
+          "kept": 456,
+          "ratio": 1.0
+        },
+        "0": {
+          "orig": 1451073,
+          "kept": 737063,
+          "ratio": 0.5079
+        },
+        "2": {
+          "orig": 89609,
+          "kept": 45516,
+          "ratio": 0.5079
+        },
+        "4": {
+          "orig": 120889,
+          "kept": 61405,
+          "ratio": 0.5079
+        },
+        "10": {
+          "orig": 63179,
+          "kept": 32091,
+          "ratio": 0.5079
+        }
+      }
+    },
+    "test_samples": 374715,
+    "n_classes": 15,
+    "train_seconds": 303.3,
+    "inference_ms_per_flow": 0.015,
+    "accuracy": 0.99871,
+    "balanced_accuracy_multiclass": 0.81526,
+    "precision_macro": 0.92032,
+    "recall_macro": 0.81526,
+    "macro_f1": 0.82969,
+    "weighted_f1": 0.99877,
+    "binary_metrics": {
+      "tn": 310671,
+      "fp": 273,
+      "fn": 74,
+      "tp": 63697,
+      "accuracy": 0.99907,
+      "precision": 0.99573,
+      "recall": 0.99884,
+      "f1_score": 0.99728,
+      "specificity": 0.99912,
+      "balanced_accuracy": 0.99898,
+      "false_positive_rate": 0.00088,
+      "false_negative_rate": 0.00116,
+      "roc_auc": 0.99997,
+      "pr_auc": 0.99988
+    },
+    "binary_fpr": 0.00088,
+    "binary_fnr": 0.00116,
+    "binary_roc_auc": 0.99997,
+    "binary_pr_auc": 0.99988,
+    "calibration": {
+      "val_brier": 0.00167,
+      "val_ece": 0.00638,
+      "test_brier": 0.00164,
+      "test_ece": 0.00637
+    },
+    "per_class_metrics": {
+      "BENIGN": {
+        "precision": 0.99976,
+        "recall": 0.99912,
+        "f1_score": 0.99944,
+        "support": 310944
+      },
+      "Bot": {
+        "precision": 0.61028,
+        "recall": 0.9727,
+        "f1_score": 0.75,
+        "support": 293
+      },
+      "DDoS": {
+        "precision": 0.99995,
+        "recall": 0.99943,
+        "f1_score": 0.99969,
+        "support": 19202
+      },
+      "DoS GoldenEye": {
+        "precision": 0.99483,
+        "recall": 0.99805,
+        "f1_score": 0.99644,
+        "support": 1542
+      },
+      "DoS Hulk": {
+        "precision": 0.99884,
+        "recall": 0.9983,
+        "f1_score": 0.99857,
+        "support": 25905
+      },
+      "DoS SlowHTTPTest": {
+        "precision": 0.99106,
+        "recall": 0.9898,
+        "f1_score": 0.99043,
+        "support": 784
+      },
+      "DoS Slowloris": {
+        "precision": 0.99135,
+        "recall": 0.99504,
+        "f1_score": 0.99319,
+        "support": 806
+      },
+      "FTP-Patator": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 890
+      },
+      "Heartbleed": {
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1_score": 0.66667,
+        "support": 2
+      },
+      "Infiltration": {
+        "precision": 1.0,
+        "recall": 0.2,
+        "f1_score": 0.33333,
+        "support": 5
+      },
+      "PortScan": {
+        "precision": 0.99559,
+        "recall": 0.99948,
+        "f1_score": 0.99753,
+        "support": 13538
+      },
+      "SSH-Patator": {
+        "precision": 1.0,
+        "recall": 0.99379,
+        "f1_score": 0.99688,
+        "support": 483
+      },
+      "Web Attack-Brute Force": {
+        "precision": 0.77778,
+        "recall": 0.66818,
+        "f1_score": 0.71883,
+        "support": 220
+      },
+      "Web Attack-SQL Injection": {
+        "precision": 1.0,
+        "recall": 0.33333,
+        "f1_score": 0.5,
+        "support": 3
+      },
+      "Web Attack-XSS": {
+        "precision": 0.44531,
+        "recall": 0.58163,
+        "f1_score": 0.50442,
+        "support": 98
+      }
+    },
+    "per_class_f1": {
+      "BENIGN": 0.99944,
+      "Bot": 0.75,
+      "DDoS": 0.99969,
+      "DoS GoldenEye": 0.99644,
+      "DoS Hulk": 0.99857,
+      "DoS SlowHTTPTest": 0.99043,
+      "DoS Slowloris": 0.99319,
+      "FTP-Patator": 1.0,
+      "Heartbleed": 0.66667,
+      "Infiltration": 0.33333,
+      "PortScan": 0.99753,
+      "SSH-Patator": 0.99688,
+      "Web Attack-Brute Force": 0.71883,
+      "Web Attack-SQL Injection": 0.5,
+      "Web Attack-XSS": 0.50442
+    },
+    "labels": [
+      "BENIGN",
+      "Bot",
+      "DDoS",
+      "DoS GoldenEye",
+      "DoS Hulk",
+      "DoS SlowHTTPTest",
+      "DoS Slowloris",
+      "FTP-Patator",
+      "Heartbleed",
+      "Infiltration",
+      "PortScan",
+      "SSH-Patator",
+      "Web Attack-Brute Force",
+      "Web Attack-SQL Injection",
+      "Web Attack-XSS"
+    ],
+    "confusion_matrix": [
+      [
+        310671,
+        182,
+        0,
+        2,
+        22,
+        5,
+        0,
+        0,
+        0,
+        0,
+        60,
+        0,
+        1,
+        0,
+        1
+      ],
+      [
+        8,
+        285,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        8,
+        0,
+        19191,
+        0,
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1539,
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        37,
+        0,
+        1,
+        6,
+        25861,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        776,
+        7,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        0,
+        2,
+        802,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        890,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        4,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        13531,
+        0,
+        1,
+        0,
+        0
+      ],
+      [
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        480,
+        0,
+        0,
+        0
+      ],
+      [
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        147,
+        0,
+        70
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        39,
+        0,
+        57
+      ]
+    ],
+    "top_feature_importances": [
+      {
+        "feature": "Destination Port",
+        "importance": 0.075829
+      },
+      {
+        "feature": "Init_Win_bytes_backward",
+        "importance": 0.051098
+      },
+      {
+        "feature": "Fwd Packet Length Max",
+        "importance": 0.037548
+      },
+      {
+        "feature": "Bwd Header Length",
+        "importance": 0.030174
+      },
+      {
+        "feature": "Total Length of Fwd Packets",
+        "importance": 0.029598
+      },
+      {
+        "feature": "Flow IAT Mean",
+        "importance": 0.028342
+      },
+      {
+        "feature": "Fwd IAT Mean",
+        "importance": 0.027979
+      },
+      {
+        "feature": "Total Length of Bwd Packets",
+        "importance": 0.027301
+      },
+      {
+        "feature": "Fwd Header Length",
+        "importance": 0.026752
+      },
+      {
+        "feature": "min_seg_size_forward",
+        "importance": 0.025924
+      },
+      {
+        "feature": "Packet Length Mean",
+        "importance": 0.025806
+      },
+      {
+        "feature": "Flow IAT Std",
+        "importance": 0.024599
+      },
+      {
+        "feature": "Bwd Packet Length Max",
+        "importance": 0.023852
+      },
+      {
+        "feature": "Max Packet Length",
+        "importance": 0.023598
+      },
+      {
+        "feature": "Init_Win_bytes_forward",
+        "importance": 0.022593
+      },
+      {
+        "feature": "Flow Duration",
+        "importance": 0.022427
+      },
+      {
+        "feature": "Avg Bwd Segment Size",
+        "importance": 0.022011
+      },
+      {
+        "feature": "Bwd Packet Length Mean",
+        "importance": 0.021992
+      },
+      {
+        "feature": "act_data_pkt_fwd",
+        "importance": 0.021901
+      },
+      {
+        "feature": "Fwd IAT Std",
+        "importance": 0.021632
+      }
+    ]
+  },
+  "combined_system": {
+    "decision_counts": {
+      "NORMAL_TRAFFIC": 293503,
+      "STRONG_SUSPECTED_ATTACK": 36844,
+      "SUSPECTED_KNOWN_ATTACK": 27126,
+      "UNCLASSIFIED_ANOMALY": 17242
+    },
+    "hybrid_any_alert_binary": {
+      "tn": 293433,
+      "fp": 17511,
+      "fn": 70,
+      "tp": 63701,
+      "accuracy": 0.95308,
+      "precision": 0.78438,
+      "recall": 0.9989,
+      "f1_score": 0.87874,
+      "specificity": 0.94368,
+      "balanced_accuracy": 0.97129,
+      "false_positive_rate": 0.05632,
+      "false_negative_rate": 0.0011,
+      "roc_auc": 0.96826,
+      "pr_auc": 0.76022
+    },
+    "hybrid_rf_confirmed_binary": {
+      "tn": 310671,
+      "fp": 273,
+      "fn": 74,
+      "tp": 63697,
+      "accuracy": 0.99907,
+      "precision": 0.99573,
+      "recall": 0.99884,
+      "f1_score": 0.99728,
+      "specificity": 0.99912,
+      "balanced_accuracy": 0.99898,
+      "false_positive_rate": 0.00088,
+      "false_negative_rate": 0.00116,
+      "roc_auc": 0.99997,
+      "pr_auc": 0.99988
+    },
+    "combined_binary_precision": 0.78438,
+    "combined_binary_recall": 0.9989,
+    "combined_binary_f1": 0.87874,
+    "combined_fpr": 0.05632,
+    "combined_fnr": 0.0011,
+    "note": "Unclassified anomalies are flagged for analyst review, NOT automatically labeled as confirmed zero-day attacks. Hybrid OR union increases recall on novel deviations at the cost of higher FPR compared to RF alone."
+  }
+}

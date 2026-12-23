@@ -4,13 +4,15 @@ AI-NIDS Backend — FastAPI Application Entry Point.
 Starts the API server with CORS, auth, health check, and database initialisation.
 """
 
+import asyncio
 import sys
 import logging
 from pathlib import Path
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from dotenv import load_dotenv
 
 # Ensure project root is in sys.path
@@ -30,6 +32,13 @@ from backend.api.routers.events import events_router, alerts_router
 from backend.api.routers.ml import router as ml_router
 from backend.api.routers.analytics import router as analytics_router
 from backend.api.routers.reports import router as reports_router
+from backend.api.routers.system import router as system_router
+from backend.api.routers.monitoring import router as monitoring_router
+from backend.api.routers.incidents import router as incidents_router
+from backend.api.routers.topology import router as topology_router
+from backend.api.routers.research import router as research_router
+from backend.api.routers.ws import router as ws_router
+from backend.websocket.connection_manager import ws_manager
 
 # ---- Logging ----
 logging.basicConfig(
@@ -57,7 +66,10 @@ async def lifespan(app: FastAPI):
     )
     logger.info("JWT configured.")
 
-    # Load ML models (non-fatal if not yet trained)
+    # Bind asyncio loop for thread-safe WebSocket broadcasts
+    ws_manager.bind_loop(asyncio.get_running_loop())
+
+    # Load genuine ML models (non-fatal if not yet trained)
     try:
         from backend.services.inference_engine import load_models
         loaded = load_models()
@@ -72,6 +84,16 @@ async def lifespan(app: FastAPI):
 
     yield  # App runs here
 
+    try:
+        from backend.capture.capture_manager import capture_manager
+        capture_manager.stop()
+    except Exception:
+        pass
+    try:
+        from backend.services.simulation_engine import stop_simulation
+        stop_simulation()
+    except Exception:
+        pass
     logger.info("Intrusence backend shutting down.")
 
 
@@ -91,8 +113,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 # ---- Routes ----
@@ -103,6 +125,22 @@ app.include_router(alerts_router)
 app.include_router(ml_router)
 app.include_router(analytics_router)
 app.include_router(reports_router)
+app.include_router(system_router)
+app.include_router(monitoring_router)
+app.include_router(incidents_router)
+app.include_router(topology_router)
+app.include_router(research_router)
+app.include_router(ws_router)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """Return a clean JSON 500 without leaking stack traces."""
+    logger.error(f"Unhandled error on {request.method} {request.url.path}: {exc}", exc_info=True)
+    return JSONResponse(
+        status_code=500,
+        content={"error": {"code": "INTERNAL_ERROR", "message": "Internal server error"}},
+    )
 
 
 @app.get("/api/health", tags=["System"])

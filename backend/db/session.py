@@ -45,9 +45,11 @@ def init_db(database_url: str) -> None:
 
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-    # Import models so Base.metadata knows about them, then create tables
+    # Import models so Base.metadata knows about them, then create tables & migrate
     from backend.db import models as _  # noqa: F401
+    from backend.db.migrations import run_migrations
     Base.metadata.create_all(bind=engine)
+    run_migrations(engine)
 
 
 def get_db() -> Generator[Session, None, None]:

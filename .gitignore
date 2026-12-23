@@ -18,11 +18,16 @@ env/
 
 # Database
 *.db
+*.db-wal
+*.db-shm
 *.sqlite3
+backups/
 
-# ML model artefacts (regenerate with ml/train.py)
+# ML model binary artefacts (regenerate with train_official_models.bat)
 models/*.pkl
 models/*.joblib
+models/**/*.pkl
+models/**/*.joblib
 models/metrics.json
 models/model_metadata.json
 models/feature_columns.json
@@ -31,10 +36,11 @@ models/feature_columns_live.json
 # Datasets (too large for Git)
 datasets/raw/*
 !datasets/raw/.gitkeep
+datasets/processed/
+datasets/staging/
+datasets/splits/*.npy
 
-# Generated reports
-reports/*
-!reports/.gitkeep
+# Generated reports (committed for reproducibility and research evidence)
 
 # Node / Frontend
 frontend/node_modules/

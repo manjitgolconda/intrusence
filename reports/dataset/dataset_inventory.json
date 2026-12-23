@@ -1,0 +1,189 @@
+{
+  "generated_at": "2026-12-23T10:24:39.863300+00:00",
+  "selection_info": {
+    "raw_csv_count": 8,
+    "staged_csv_count": 0,
+    "zip_archive_count": 0,
+    "has_machine_learning_csv": true,
+    "has_generated_labelled_flows": false,
+    "primary_source": "MachineLearningCSV",
+    "supplementary_glf_files": [],
+    "notes": []
+  },
+  "file_count": 8,
+  "total_size_bytes": 884645759,
+  "total_size_mb": 843.66,
+  "capture_periods": [
+    {
+      "period": "Monday Working Hours",
+      "expected_key": "monday",
+      "present": true,
+      "matched_files": [
+        "Monday-WorkingHours.pcap_ISCX.csv"
+      ]
+    },
+    {
+      "period": "Tuesday Working Hours",
+      "expected_key": "tuesday",
+      "present": true,
+      "matched_files": [
+        "Tuesday-WorkingHours.pcap_ISCX.csv"
+      ]
+    },
+    {
+      "period": "Wednesday Working Hours",
+      "expected_key": "wednesday",
+      "present": true,
+      "matched_files": [
+        "Wednesday-workingHours.pcap_ISCX.csv"
+      ]
+    },
+    {
+      "period": "Thursday Morning Web Attacks",
+      "expected_key": "thursday-workinghours-morning-webattacks",
+      "present": true,
+      "matched_files": [
+        "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv"
+      ]
+    },
+    {
+      "period": "Thursday Afternoon Infiltration",
+      "expected_key": "thursday-workinghours-afternoon-infilteration",
+      "present": true,
+      "matched_files": [
+        "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv"
+      ]
+    },
+    {
+      "period": "Friday Morning",
+      "expected_key": "friday-workinghours-morning",
+      "present": true,
+      "matched_files": [
+        "Friday-WorkingHours-Morning.pcap_ISCX.csv"
+      ]
+    },
+    {
+      "period": "Friday Afternoon Port Scan",
+      "expected_key": "friday-workinghours-afternoon-portscan",
+      "present": true,
+      "matched_files": [
+        "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv"
+      ]
+    },
+    {
+      "period": "Friday Afternoon DDoS",
+      "expected_key": "friday-workinghours-afternoon-ddos",
+      "present": true,
+      "matched_files": [
+        "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv"
+      ]
+    }
+  ],
+  "all_expected_periods_present": true,
+  "files": [
+    {
+      "day_index": 0,
+      "filename": "Monday-WorkingHours.pcap_ISCX.csv",
+      "relative_path": "datasets\\raw\\Monday-WorkingHours.pcap_ISCX.csv",
+      "size_bytes": 176927918,
+      "size_mb": 168.73,
+      "sha256": "852c4beb34eda186f32561fa79df7a0747e92e1a6535b01270820dd9ffe17f34",
+      "raw_column_count": 79,
+      "feature_count": 78,
+      "duplicate_headers_renamed": [
+        "Fwd Header Length -> Fwd Header Length.1"
+      ]
+    },
+    {
+      "day_index": 1,
+      "filename": "Tuesday-WorkingHours.pcap_ISCX.csv",
+      "relative_path": "datasets\\raw\\Tuesday-WorkingHours.pcap_ISCX.csv",
+      "size_bytes": 135078995,
+      "size_mb": 128.82,
+      "sha256": "52b8692ae8c7d2ed04671fe2b98335693c0a92c7ab157d8c8b534d6523080851",
+      "raw_column_count": 79,
+      "feature_count": 78,
+      "duplicate_headers_renamed": [
+        "Fwd Header Length -> Fwd Header Length.1"
+      ]
+    },
+    {
+      "day_index": 2,
+      "filename": "Wednesday-workingHours.pcap_ISCX.csv",
+      "relative_path": "datasets\\raw\\Wednesday-workingHours.pcap_ISCX.csv",
+      "size_bytes": 225166395,
+      "size_mb": 214.74,
+      "sha256": "893c27dc968bf7a8adef1689f90be55ca4a4dc3088fb63d6ff247ac56856df2a",
+      "raw_column_count": 79,
+      "feature_count": 78,
+      "duplicate_headers_renamed": [
+        "Fwd Header Length -> Fwd Header Length.1"
+      ]
+    },
+    {
+      "day_index": 3,
+      "filename": "Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv",
+      "relative_path": "datasets\\raw\\Thursday-WorkingHours-Morning-WebAttacks.pcap_ISCX.csv",
+      "size_bytes": 52023263,
+      "size_mb": 49.61,
+      "sha256": "d67066211fb1689c78406f1506f4c44704ecb92088353d5c96d96d6474eb819d",
+      "raw_column_count": 79,
+      "feature_count": 78,
+      "duplicate_headers_renamed": [
+        "Fwd Header Length -> Fwd Header Length.1"
+      ]
+    },
+    {
+      "day_index": 4,
+      "filename": "Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv",
+      "relative_path": "datasets\\raw\\Thursday-WorkingHours-Afternoon-Infilteration.pcap_ISCX.csv",
+      "size_bytes": 83102436,
+      "size_mb": 79.25,
+      "sha256": "6bcda3857c2504676034e3ea57762d38393cc734cb377a726bd5cb153961b1b5",
+      "raw_column_count": 79,
+      "feature_count": 78,
+      "duplicate_headers_renamed": [
+        "Fwd Header Length -> Fwd Header Length.1"
+      ]
+    },
+    {
+      "day_index": 5,
+      "filename": "Friday-WorkingHours-Morning.pcap_ISCX.csv",
+      "relative_path": "datasets\\raw\\Friday-WorkingHours-Morning.pcap_ISCX.csv",
+      "size_bytes": 58316725,
+      "size_mb": 55.62,
+      "sha256": "53a41c24d570ea83b7ac55b2e94df94e7a8216aeb80a2af0246b6bc8bb543000",
+      "raw_column_count": 79,
+      "feature_count": 78,
+      "duplicate_headers_renamed": [
+        "Fwd Header Length -> Fwd Header Length.1"
+      ]
+    },
+    {
+      "day_index": 6,
+      "filename": "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+      "relative_path": "datasets\\raw\\Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+      "size_bytes": 76906168,
+      "size_mb": 73.34,
+      "sha256": "ca1824c51bfbb7b3c72290a11be04366ba8815878c6a1cc5c44cb1cee269e99b",
+      "raw_column_count": 79,
+      "feature_count": 78,
+      "duplicate_headers_renamed": [
+        "Fwd Header Length -> Fwd Header Length.1"
+      ]
+    },
+    {
+      "day_index": 7,
+      "filename": "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv",
+      "relative_path": "datasets\\raw\\Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv",
+      "size_bytes": 77123859,
+      "size_mb": 73.55,
+      "sha256": "6ff1580f5f81c0ae28a26f7631721018577f5f7c5e0feac28b795fcfe7b411ee",
+      "raw_column_count": 79,
+      "feature_count": 78,
+      "duplicate_headers_renamed": [
+        "Fwd Header Length -> Fwd Header Length.1"
+      ]
+    }
+  ]
+}

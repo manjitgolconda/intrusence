@@ -23,16 +23,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Restore session on mount
+  // Restore and verify session on mount
   useEffect(() => {
     const storedToken = localStorage.getItem('ainids_token');
     const storedUser = localStorage.getItem('ainids_user');
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      setUser(JSON.parse(storedUser));
-      client.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`;
+    if (!storedToken) {
+      setIsLoading(false);
+      return;
     }
-    setIsLoading(false);
+
+    client.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`;
+    setToken(storedToken);
+    if (storedUser) {
+      try {
+        setUser(JSON.parse(storedUser));
+      } catch {
+        localStorage.removeItem('ainids_user');
+      }
+    }
+
+    client.get('/auth/me')
+      .then((res) => {
+        setUser(res.data);
+        localStorage.setItem('ainids_user', JSON.stringify(res.data));
+      })
+      .catch(() => {
+        setToken(null);
+        setUser(null);
+        localStorage.removeItem('ainids_token');
+        localStorage.removeItem('ainids_user');
+        delete client.defaults.headers.common['Authorization'];
+      })
+      .finally(() => setIsLoading(false));
   }, []);
 
   const login = async (username: string, password: string) => {

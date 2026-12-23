@@ -1,0 +1,38 @@
+{
+  "model_version": "v2.0-synthetic_demo",
+  "schema_version": "2.0.0",
+  "schema_hash": "719845e3610373f4",
+  "dataset_type": "synthetic_demo",
+  "dataset_files": [
+    "synthetic_cicids2017.csv"
+  ],
+  "dataset_warning": "Trained on synthetic lab data \u2014 DO NOT treat as real-world CIC-IDS2017 benchmark performance.",
+  "trained_at": "2026-12-23T07:25:10.951872+00:00",
+  "class_distribution": {
+    "BENIGN": 4000,
+    "DDoS": 800,
+    "DoS Hulk": 600,
+    "PortScan": 500,
+    "DoS GoldenEye": 300,
+    "Bot": 250,
+    "DoS Slowloris": 200,
+    "SSH-Patator": 150,
+    "FTP-Patator": 150,
+    "Web Attack-Brute Force": 120,
+    "Web Attack-XSS": 80,
+    "Infiltration": 80,
+    "Web Attack-SQL Injection": 60
+  },
+  "stage1_calibration": {
+    "method": "benign_decision_function_p05_p95_linear_0_100",
+    "note": "Anomaly score is a 0-100 normalised deviation metric, NOT a probability.",
+    "benign_p05": 0.0,
+    "benign_p95": 0.044941,
+    "anomaly_threshold_score": 70.0
+  },
+  "split": {
+    "method": "stratified_holdout",
+    "test_size": 0.2,
+    "random_state": 42
+  }
+}

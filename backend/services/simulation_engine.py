@@ -19,6 +19,7 @@ logger = logging.getLogger("ainids.simulation")
 # ── Simulation state ─────────────────────────────────────────────────────────
 _task: Optional[asyncio.Task] = None
 _running = False
+_db_factory = None
 _session_stats = {
     "running": False,
     "session_id": None,
@@ -54,7 +55,7 @@ SERVER_IPS = ["10.0.0.5", "10.0.0.10", "10.0.0.20"]
 
 def _random_features_for_label(label: str, port_range: tuple, packet_range: tuple, byte_range: tuple) -> dict:
     """Generate synthetic flow features for a given attack label."""
-    from backend.services.ml_pipeline import FEATURE_COLS, ATTACK_SEVERITY_MAP
+    from backend.flows.feature_schema import FEATURES
 
     fwd_packets = random.randint(*packet_range)
     bwd_packets = max(0, int(fwd_packets * random.uniform(0, 0.8)))
@@ -103,10 +104,10 @@ def _random_features_for_label(label: str, port_range: tuple, packet_range: tupl
         "Bwd Packets/s": bwd_packets / max(duration / 1e6, 0.001),
     }
 
-    # Fill remaining feature columns with 0
-    for col in FEATURE_COLS:
+    # Ensure all schema features are present for synthetic demo flows
+    for col in FEATURES:
         if col not in features:
-            features[col] = 0
+            features[col] = 0.0
 
     return features
 
@@ -144,18 +145,30 @@ async def _run_simulation(db_factory, alert_threshold: int, events_per_second: f
             )
 
             # Write to DB in a thread pool (avoid blocking event loop)
-            db = db_factory()
-            try:
-                write_event_to_db(
-                    db=db,
-                    result=result,
-                    packet_count=int(features.get("Total Fwd Packets", 1)),
-                    byte_count=int(features.get("Total Length of Fwd Packets", 100)),
-                    destination_port=int(features.get("Destination Port", 80)),
-                    alert_threshold=alert_threshold,
-                )
-            finally:
-                db.close()
+            def _persist():
+                from backend.db.models import MonitoringSession
+                db = db_factory()
+                try:
+                    write_event_to_db(
+                        db=db,
+                        result=result,
+                        packet_count=int(features.get("Total Fwd Packets", 1)),
+                        byte_count=int(features.get("Total Length of Fwd Packets", 100)),
+                        destination_port=int(features.get("Destination Port", 80)),
+                        session_id=session_id,
+                        alert_threshold=alert_threshold,
+                    )
+                    sess = db.query(MonitoringSession).filter(MonitoringSession.id == session_id).first()
+                    if sess:
+                        sess.packets_observed = _session_stats["packets_observed"] + int(features.get("Total Fwd Packets", 1))
+                        sess.flows_analyzed = _session_stats["flows_analyzed"] + 1
+                        if result["prediction"] == "MALICIOUS":
+                            sess.attacks_detected = _session_stats["attacks_detected"] + 1
+                        db.commit()
+                finally:
+                    db.close()
+
+            await asyncio.to_thread(_persist)
 
             # Update stats
             _session_stats["packets_observed"] += int(features.get("Total Fwd Packets", 1))
@@ -176,18 +189,33 @@ async def _run_simulation(db_factory, alert_threshold: int, events_per_second: f
     logger.info("Simulation stopped.")
 
 
-def start_simulation(db_factory, alert_threshold: int = 30, events_per_second: float = 1.0) -> bool:
+def start_simulation(
+    db_factory,
+    session_id: Optional[int] = None,
+    alert_threshold: int = 30,
+    events_per_second: float = 1.0,
+) -> bool:
     """
     Start the background simulation task.
     Returns True if started, False if already running.
     """
-    global _task, _running, _session_stats
+    global _task, _running, _session_stats, _db_factory
 
     if _running:
         return False
 
-    # Create a monitoring session record
-    session_id = int(datetime.now(timezone.utc).timestamp())
+    _db_factory = db_factory
+    if session_id is None:
+        from backend.db.models import MonitoringSession
+        db = db_factory()
+        try:
+            sess = MonitoringSession(mode="simulation", started_at=datetime.now(timezone.utc))
+            db.add(sess)
+            db.commit()
+            db.refresh(sess)
+            session_id = sess.id
+        finally:
+            db.close()
 
     _running = True
     _session_stats = {
@@ -207,7 +235,7 @@ def start_simulation(db_factory, alert_threshold: int = 30, events_per_second: f
     return True
 
 
-def stop_simulation() -> bool:
+def stop_simulation(db=None) -> bool:
     """Stop the simulation. Returns True if it was running."""
     global _running, _task
 
@@ -218,6 +246,25 @@ def stop_simulation() -> bool:
     if _task and not _task.done():
         _task.cancel()
     _task = None
+    _session_stats["running"] = False
+
+    session_id = _session_stats.get("session_id")
+    if session_id and (db is not None or _db_factory is not None):
+        try:
+            from backend.db.models import MonitoringSession
+            owns_db = db is None
+            sess_db = _db_factory() if owns_db else db
+            try:
+                sess = sess_db.query(MonitoringSession).filter(MonitoringSession.id == session_id).first()
+                if sess:
+                    sess.stopped_at = datetime.now(timezone.utc)
+                    sess_db.commit()
+            finally:
+                if owns_db:
+                    sess_db.close()
+        except Exception as e:
+            logger.warning(f"Failed to finalize monitoring session {session_id}: {e}")
+
     return True
 
 

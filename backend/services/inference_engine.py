@@ -1,134 +1,111 @@
 """
-Inference Engine — core prediction pipeline.
+Real-Time Inference Engine — integrates genuine Stage 1 (IsolationForest) and
+Stage 2 (RandomForestClassifier) via ModelManager with dynamic risk scoring,
+asset criticality lookup, recent attack frequency calculation, and event correlation.
 
-Takes raw network flow features → Stage 1 anomaly score → Stage 2 classification
-→ risk score calculation → writes TrafficEvent + triggers Alert to DB.
-
-Models are loaded once at startup and cached in module-level variables.
+Preserves backward-compatible function names (load_models, models_loaded,
+predict_from_features, write_event_to_db) while upgrading to genuine batch inference.
 """
 
+from __future__ import annotations
+
 import logging
-import random
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
 
-import numpy as np
+from sqlalchemy.orm import Session
 
-from backend.services.ml_pipeline import (
-    FEATURE_COLS, ATTACK_SEVERITY_MAP, preprocess_single,
-)
+from backend.db.models import Alert, Asset, Incident, TrafficEvent
+from backend.ml.model_manager import ATTACK_SEVERITY_MAP, model_manager
+from backend.services.correlation_engine import correlate_event
 from backend.services.risk_engine import calculate_risk_score
-from backend.db.models import TrafficEvent, Alert
 
 logger = logging.getLogger("ainids.inference")
 
-# ── Model cache (loaded at startup or on first use) ──────────────────────────
-_stage1_model = None
-_stage2_model = None
-_stage2_le = None
-_models_loaded = False
-
 
 def load_models() -> bool:
-    """Load both ML models from disk. Returns True if successful."""
-    global _stage1_model, _stage2_model, _stage2_le, _models_loaded
-
-    from backend.services import stage1_isolation_forest as s1
-    from backend.services import stage2_random_forest as s2
-
-    _stage1_model = s1.load_model()
-    _stage2_model, _stage2_le = s2.load_model()
-    _models_loaded = _stage1_model is not None and _stage2_model is not None
-
-    if _models_loaded:
-        logger.info("Both ML models loaded successfully.")
-    else:
-        logger.warning("One or both ML models not found. Run train_models.py first.")
-
-    return _models_loaded
+    """Load and validate genuine sklearn models + preprocessor from disk."""
+    return model_manager.load()
 
 
 def models_loaded() -> bool:
-    return _models_loaded
+    return model_manager.loaded
 
 
-def _severity_to_band(risk_score: float) -> str:
-    if risk_score >= 80:
-        return "CRITICAL"
-    elif risk_score >= 60:
-        return "HIGH"
-    elif risk_score >= 30:
-        return "MEDIUM"
-    return "LOW"
+def _lookup_asset_criticality(db: Session | None, dst_ip: str | None, default: float = 3.0) -> float:
+    if db is None or not dst_ip:
+        return default
+    asset = db.query(Asset).filter(Asset.ip_address == dst_ip).first()
+    return float(asset.criticality) if asset else default
+
+
+def _recent_attack_frequency(db: Session | None, src_ip: str | None, window_seconds: int = 300) -> int:
+    if db is None or not src_ip:
+        return 0
+    since = datetime.now(timezone.utc) - timedelta(seconds=window_seconds)
+    return (
+        db.query(TrafficEvent)
+        .filter(
+            TrafficEvent.source_ip == src_ip,
+            TrafficEvent.prediction.in_(("MALICIOUS", "ANOMALY")),
+            TrafficEvent.timestamp >= since,
+        )
+        .count()
+    )
 
 
 def predict_from_features(
-    features: dict,
+    features: dict[str, Any],
     data_source: str = "live",
     source_ip: Optional[str] = None,
     destination_ip: Optional[str] = None,
     protocol: Optional[str] = None,
     asset_criticality: float = 3.0,
-) -> dict:
-    """
-    Run full inference pipeline on a single feature dict.
+    attack_frequency: int = 0,
+    db: Session | None = None,
+) -> dict[str, Any]:
+    """Run full inference pipeline on a single feature dict (does NOT write to DB)."""
+    if not model_manager.loaded:
+        model_manager.load()
 
-    Returns a result dict (does NOT write to DB).
-    """
-    if not _models_loaded:
-        load_models()
+    if db is not None:
+        asset_criticality = _lookup_asset_criticality(db, destination_ip, default=asset_criticality)
+        attack_frequency = _recent_attack_frequency(db, source_ip)
 
-    # Preprocess
-    X = preprocess_single(features)
+    ml_res = model_manager.predict_batch([features], include_explanations=True, data_source=data_source)[0]
+    decision = ml_res["decision"]
 
-    # Stage 1 — Anomaly Score
-    if _stage1_model is not None:
-        from backend.services.stage1_isolation_forest import predict_anomaly_score, is_anomaly
-        anomaly_score_arr = predict_anomaly_score(_stage1_model, X)
-        anomaly_score = float(anomaly_score_arr[0])
-        is_anom = bool(is_anomaly(_stage1_model, X)[0])
-    else:
-        # Fallback if model not trained
-        anomaly_score = 0.0
-        is_anom = False
+    if decision == "INFERENCE_UNAVAILABLE":
+        return {
+            **ml_res,
+            "risk_score": 0,
+            "risk_components": None,
+            "risk_contributions": None,
+            "severity": "LOW",
+            "source_ip": source_ip,
+            "destination_ip": destination_ip,
+            "protocol": protocol,
+            "data_source": data_source,
+        }
 
-    # Stage 2 — Classification
-    if _stage2_model is not None and _stage2_le is not None:
-        from backend.services.stage2_random_forest import predict as rf_predict
-        labels, confidences, _ = rf_predict(_stage2_model, _stage2_le, X)
-        predicted_label = labels[0]
-        confidence = float(confidences[0])
-    else:
-        predicted_label = "BENIGN"
-        confidence = 0.5
+    is_malicious = ml_res["prediction"] == "MALICIOUS"
+    attack_severity = ATTACK_SEVERITY_MAP.get(ml_res["attack_type"] or "BENIGN", 0)
 
-    is_malicious = predicted_label != "BENIGN"
-    attack_severity = ATTACK_SEVERITY_MAP.get(predicted_label, 0)
-
-    # Estimate attack frequency (rough proxy from feature values)
-    attack_frequency = min(int(features.get("Total Fwd Packets", 5)), 100)
-
-    # Risk Engine
     risk_result = calculate_risk_score(
         attack_severity=attack_severity,
-        model_confidence=confidence if is_malicious else 0.0,
-        anomaly_score=anomaly_score / 100.0,  # normalize back to 0-1
+        model_confidence=ml_res["confidence"] if is_malicious else 0.0,
+        anomaly_score=ml_res["anomaly_score"] / 100.0,
         attack_frequency=attack_frequency,
         asset_criticality=asset_criticality,
+        decision=decision,
     )
 
-    risk_score = int(risk_result["risk_score"])
-    severity = _severity_to_band(risk_score)
-
     return {
-        "prediction": "MALICIOUS" if is_malicious else "BENIGN",
-        "attack_type": predicted_label if is_malicious else None,
-        "confidence": round(confidence, 4),
-        "anomaly_score": round(anomaly_score, 2),
-        "is_anomaly": is_anom,
-        "risk_score": risk_score,
+        **ml_res,
+        "risk_score": int(round(risk_result["risk_score"])),
         "risk_components": risk_result["components_normalized"],
-        "severity": severity,
+        "risk_contributions": risk_result["contributions"],
+        "severity": risk_result["severity"],
         "source_ip": source_ip,
         "destination_ip": destination_ip,
         "protocol": protocol,
@@ -136,21 +113,92 @@ def predict_from_features(
     }
 
 
+def predict_batch_flows(
+    flow_items: list[tuple[dict[str, Any], dict[str, Any]]],
+    data_source: str = "live",
+    db: Session | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Efficient batch inference for a list of (flow_meta_dict, features_dict) pairs.
+    """
+    if not flow_items:
+        return []
+    if not model_manager.loaded:
+        model_manager.load()
+
+    feature_list = [feats for _, feats in flow_items]
+    ml_results = model_manager.predict_batch(feature_list, include_explanations=True, data_source=data_source)
+
+    enriched: list[dict[str, Any]] = []
+    for (meta, _), ml_res in zip(flow_items, ml_results):
+        src_ip = meta.get("src_ip")
+        dst_ip = meta.get("dst_ip")
+        decision = ml_res["decision"]
+
+        if decision == "INFERENCE_UNAVAILABLE":
+            enriched.append({
+                **ml_res,
+                "risk_score": 0,
+                "risk_components": None,
+                "risk_contributions": None,
+                "severity": "LOW",
+                "source_ip": src_ip,
+                "destination_ip": dst_ip,
+                "protocol": meta.get("protocol", "TCP"),
+                "flow_id": meta.get("flow_id"),
+                "data_source": data_source,
+            })
+            continue
+
+        crit = _lookup_asset_criticality(db, dst_ip, default=3.0)
+        freq = _recent_attack_frequency(db, src_ip) if ml_res["prediction"] != "BENIGN" else 0
+        is_malicious = ml_res["prediction"] == "MALICIOUS"
+        attack_severity = ATTACK_SEVERITY_MAP.get(ml_res["attack_type"] or "BENIGN", 0)
+
+        risk_result = calculate_risk_score(
+            attack_severity=attack_severity,
+            model_confidence=ml_res["confidence"] if is_malicious else 0.0,
+            anomaly_score=ml_res["anomaly_score"] / 100.0,
+            attack_frequency=freq,
+            asset_criticality=crit,
+            decision=decision,
+        )
+
+        enriched.append({
+            **ml_res,
+            "risk_score": int(round(risk_result["risk_score"])),
+            "risk_components": risk_result["components_normalized"],
+            "risk_contributions": risk_result["contributions"],
+            "severity": risk_result["severity"],
+            "source_ip": src_ip,
+            "destination_ip": dst_ip,
+            "protocol": meta.get("protocol", "TCP"),
+            "flow_id": meta.get("flow_id"),
+            "data_source": data_source,
+        })
+    return enriched
+
+
 def write_event_to_db(
-    db,
-    result: dict,
+    db: Session,
+    result: dict[str, Any],
     packet_count: Optional[int] = None,
     byte_count: Optional[int] = None,
     source_port: Optional[int] = None,
     destination_port: Optional[int] = None,
-    alert_threshold: int = 30,
-) -> TrafficEvent:
+    session_id: Optional[int] = None,
+    alert_threshold: int = 25,
+    timestamp: datetime | None = None,
+    commit: bool = True,
+) -> tuple[TrafficEvent, Incident | None, Alert | None]:
     """
-    Persist a prediction result as a TrafficEvent, and create an Alert if risk_score >= threshold.
-    Returns the created TrafficEvent.
+    Persist a TrafficEvent and run correlation for suspicious events.
+    Returns (event, incident, alert).
     """
+    ts = timestamp or datetime.now(timezone.utc)
     event = TrafficEvent(
-        timestamp=datetime.now(timezone.utc),
+        timestamp=ts,
+        flow_id=result.get("flow_id"),
         source_ip=result.get("source_ip"),
         destination_ip=result.get("destination_ip"),
         source_port=source_port,
@@ -159,40 +207,27 @@ def write_event_to_db(
         packet_count=packet_count,
         byte_count=byte_count,
         prediction=result["prediction"],
+        decision=result.get("decision"),
         attack_type=result.get("attack_type"),
-        confidence=result["confidence"],
-        risk_score=result["risk_score"],
+        confidence=result.get("confidence"),
+        anomaly_score=result.get("anomaly_score"),
+        if_raw_score=result.get("if_raw_score"),
+        rf_probabilities=result.get("rf_top_probabilities"),
+        inference_latency_ms=result.get("inference_latency_ms"),
+        is_anomaly=bool(result.get("is_anomaly", False)),
+        risk_score=int(result.get("risk_score", 0)),
         risk_components=result.get("risk_components"),
-        severity=result["severity"],
+        explanation=result.get("explanation"),
+        severity=result.get("severity", "LOW"),
         data_source=result.get("data_source", "live"),
-        model_version="v1.0",
+        model_version=result.get("model_version", "v2.0"),
+        session_id=session_id,
     )
     db.add(event)
-    db.flush()  # get event.id before commit
+    db.flush()
 
-    # Create alert for high-risk events
-    if result["risk_score"] >= alert_threshold and result["prediction"] == "MALICIOUS":
-        severity = result["severity"]
-        description = (
-            f"{result.get('attack_type', 'Unknown')} detected from {result.get('source_ip', 'unknown')} "
-            f"with {result['confidence']*100:.1f}% confidence. "
-            f"Anomaly score: {result['anomaly_score']:.1f}/100. "
-            f"Risk score: {result['risk_score']}/100."
-        )
-        alert = Alert(
-            event_id=event.id,
-            timestamp=event.timestamp,
-            source_ip=event.source_ip,
-            destination_ip=event.destination_ip,
-            protocol=event.protocol,
-            attack_type=event.attack_type,
-            severity=severity,
-            confidence=event.confidence,
-            risk_score=event.risk_score,
-            description=description,
-            status="NEW",
-        )
-        db.add(alert)
+    incident, alert = correlate_event(db, event, alert_threshold=alert_threshold)
 
-    db.commit()
-    return event
+    if commit:
+        db.commit()
+    return event, incident, alert

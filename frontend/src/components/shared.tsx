@@ -31,6 +31,7 @@ export function DataSourceBadge({ source }: { source: string }) {
   const lower = (source || 'demo').toLowerCase();
   const map: Record<string, { cls: string; label: string }> = {
     live:    { cls: 'badge badge-live',    label: '⬤ LIVE'    },
+    pcap:    { cls: 'badge badge-dataset', label: '◉ PCAP'    },
     demo:    { cls: 'badge badge-demo',    label: '◈ DEMO'    },
     dataset: { cls: 'badge badge-dataset', label: '⊞ DATASET' },
   };

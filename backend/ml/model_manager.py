@@ -1,0 +1,579 @@
+"""
+Model Manager — loads, validates, versions, and serves genuine scikit-learn
+Isolation Forest (Stage 1) and Random Forest (Stage 2) artifacts with strict
+feature-schema checks, SHA-256 checksum verification, version rollback, and
+strict refusal of synthetic fallback in Live Mode.
+
+Anomaly score transformation (explicitly NOT a probability):
+  Stage 1 IsolationForest.decision_function(X) returns signed scores where negative
+  values are more anomalous and positive values are more normal.
+      anomaly_score = clip((benign_p95 - raw_score) / (benign_p95 - benign_p05) * 100, 0, 100)
+  Higher = more anomalous; threshold is calibrated on validation data.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import shutil
+import threading
+import time
+from collections import deque
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import joblib
+import numpy as np
+
+from backend.flows.feature_schema import FEATURES, FeatureSchemaError, schema_hash
+from backend.ml.explainability import explain_prediction
+from backend.ml.preprocessing import FlowPreprocessor
+
+logger = logging.getLogger("ainids.ml.model_manager")
+
+MODELS_DIR = Path(__file__).resolve().parent.parent.parent / "models"
+REGISTRY_FILENAME = "registry.json"
+
+ARTIFACT_NAMES = {
+    "isolation_forest": "isolation_forest.joblib",
+    "random_forest": "random_forest.joblib",
+    "preprocessor": "preprocessor.joblib",
+    "label_encoder": "label_encoder.joblib",
+    "feature_schema": "feature_schema.json",
+    "model_metadata": "model_metadata.json",
+    "evaluation_metrics": "evaluation_metrics.json",
+    "thresholds": "thresholds.json",
+    "training_config": "training_config.json",
+    "training_history": "training_history.json",
+    "dataset_manifest": "dataset_manifest.json",
+    "artifact_checksums": "artifact_checksums.json",
+}
+
+ARTIFACT_PATHS = {k: MODELS_DIR / v for k, v in ARTIFACT_NAMES.items()}
+
+ATTACK_SEVERITY_MAP: dict[str, int] = {
+    "BENIGN": 0,
+    "PortScan": 4,
+    "FTP-Patator": 5,
+    "SSH-Patator": 5,
+    "Web Attack-XSS": 5,
+    "Web Attack-Brute Force": 6,
+    "DoS Slowloris": 7,
+    "DoS SlowHTTPTest": 7,
+    "DoS GoldenEye": 7,
+    "Bot": 7,
+    "DoS Hulk": 8,
+    "Web Attack-SQL Injection": 8,
+    "DDoS": 9,
+    "Heartbleed": 10,
+    "Infiltration": 10,
+}
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class ModelManager:
+    """Thread-safe holder for versioned ML models, preprocessor, health, and latency telemetry."""
+
+    def __init__(self, models_dir: Path | None = None) -> None:
+        self._lock = threading.RLock()
+        self.models_dir = models_dir or MODELS_DIR
+        self.active_dir: Path = self.models_dir
+        self.isolation_forest: Any = None
+        self.random_forest: Any = None
+        self.preprocessor: FlowPreprocessor | None = None
+        self.label_encoder: Any = None
+        self.metadata: dict[str, Any] = {}
+        self.metrics: dict[str, Any] = {}
+        self.thresholds: dict[str, Any] = {}
+        self.training_history: dict[str, Any] = {}
+        self.schema_doc: dict[str, Any] = {}
+        self.load_error: str | None = None
+        self.schema_mismatch: bool = False
+        self.loading: bool = False
+        self.loaded: bool = False
+        self.model_load_ms: float = 0.0
+        self._last_latency_ms: float = 0.0
+        self._latency_samples_ms: deque[float] = deque(maxlen=1000)
+
+    def _registry_path(self) -> Path:
+        return self.models_dir / REGISTRY_FILENAME
+
+    def _read_registry(self) -> dict[str, Any] | None:
+        rp = self._registry_path()
+        if not rp.exists():
+            return None
+        try:
+            return json.loads(rp.read_text(encoding="utf-8"))
+        except Exception as exc:
+            logger.warning("Failed reading registry.json: %s", exc)
+            return None
+
+    def _resolve_active_dir(self, version: str | None = None) -> Path:
+        if version:
+            cand = self.models_dir / version
+            if cand.is_dir():
+                return cand
+        reg = self._read_registry()
+        if reg:
+            active_ver = version or reg.get("active_version")
+            if active_ver:
+                cand = self.models_dir / active_ver
+                if cand.is_dir():
+                    return cand
+        return self.models_dir
+
+    def _path(self, key: str, base_dir: Path | None = None) -> Path:
+        d = base_dir or self.active_dir
+        return d / ARTIFACT_NAMES[key]
+
+    def _verify_checksums(self, base_dir: Path) -> None:
+        ck_path = base_dir / ARTIFACT_NAMES["artifact_checksums"]
+        if not ck_path.exists():
+            return
+        checksums: dict[str, str] = json.loads(ck_path.read_text(encoding="utf-8"))
+        for fname, expected in checksums.items():
+            fp = base_dir / fname
+            if not fp.exists():
+                raise ValueError(f"Checksum manifest references missing file: {fname}")
+            actual = _sha256_file(fp)
+            if actual != expected:
+                raise ValueError(f"Artifact checksum mismatch for {fname} (possible tampering or corruption)")
+
+    def load(self, version: str | None = None, verify_checksums: bool = True) -> bool:
+        """Load and verify all model artifacts. Returns True only if schema, checksums & estimators validate."""
+        with self._lock:
+            self.loading = True
+            self.loaded = False
+            self.load_error = None
+            self.schema_mismatch = False
+            t0 = time.perf_counter()
+
+            target_dir = self._resolve_active_dir(version)
+            required = ("isolation_forest", "random_forest", "preprocessor", "label_encoder", "feature_schema")
+            missing = [k for k in required if not self._path(k, target_dir).exists()]
+            if missing:
+                self.load_error = f"Missing model artifacts in {target_dir.name}: {', '.join(missing)}"
+                self.loading = False
+                logger.warning(self.load_error)
+                return False
+
+            try:
+                if verify_checksums:
+                    self._verify_checksums(target_dir)
+
+                schema_doc = json.loads(self._path("feature_schema", target_dir).read_text(encoding="utf-8"))
+                if schema_doc.get("schema_hash") != schema_hash(FEATURES):
+                    self.schema_mismatch = True
+                    raise FeatureSchemaError(
+                        f"Model feature_schema.json hash {schema_doc.get('schema_hash')} != live schema hash {schema_hash(FEATURES)}"
+                    )
+
+                preprocessor: FlowPreprocessor = joblib.load(self._path("preprocessor", target_dir))
+                preprocessor.verify_schema(FEATURES)
+
+                iso = joblib.load(self._path("isolation_forest", target_dir))
+                rf = joblib.load(self._path("random_forest", target_dir))
+                le = joblib.load(self._path("label_encoder", target_dir))
+
+                from sklearn.ensemble import IsolationForest, RandomForestClassifier
+                if not isinstance(iso, IsolationForest):
+                    raise ValueError(f"Expected sklearn IsolationForest, got {type(iso).__name__}")
+                if not isinstance(rf, RandomForestClassifier):
+                    raise ValueError(f"Expected sklearn RandomForestClassifier, got {type(rf).__name__}")
+
+                metadata = {}
+                if self._path("model_metadata", target_dir).exists():
+                    metadata = json.loads(self._path("model_metadata", target_dir).read_text(encoding="utf-8"))
+                metrics = {}
+                if self._path("evaluation_metrics", target_dir).exists():
+                    metrics = json.loads(self._path("evaluation_metrics", target_dir).read_text(encoding="utf-8"))
+                thresholds = {}
+                if self._path("thresholds", target_dir).exists():
+                    thresholds = json.loads(self._path("thresholds", target_dir).read_text(encoding="utf-8"))
+                history = {}
+                if self._path("training_history", target_dir).exists():
+                    history = json.loads(self._path("training_history", target_dir).read_text(encoding="utf-8"))
+
+                self.active_dir = target_dir
+                self.isolation_forest = iso
+                self.random_forest = rf
+                self.preprocessor = preprocessor
+                self.label_encoder = le
+                self.schema_doc = schema_doc
+                self.metadata = metadata
+                self.metrics = metrics
+                self.thresholds = thresholds
+                self.training_history = history
+                self.loaded = True
+                self.model_load_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                logger.info(
+                    "Loaded genuine sklearn models (version=%s, status=%s, dataset=%s, features=%d, load=%.1fms)",
+                    metadata.get("model_version", "unknown"),
+                    metadata.get("status", "unknown"),
+                    metadata.get("dataset_type", "unknown"),
+                    len(FEATURES),
+                    self.model_load_ms,
+                )
+                return True
+            except FeatureSchemaError as exc:
+                self.schema_mismatch = True
+                self.load_error = f"Feature schema mismatch: {exc}"
+                logger.error(self.load_error)
+                self._clear_models()
+                return False
+            except Exception as exc:
+                self.load_error = f"Model load failed: {exc}"
+                logger.error(self.load_error)
+                self._clear_models()
+                return False
+            finally:
+                self.loading = False
+
+    def _clear_models(self) -> None:
+        self.isolation_forest = None
+        self.random_forest = None
+        self.preprocessor = None
+        self.label_encoder = None
+        self.loaded = False
+
+    # ------------------------------------------------------------------ versioning
+    def list_versions(self) -> dict[str, Any]:
+        reg = self._read_registry()
+        if reg:
+            return reg
+        return {
+            "active_version": self.metadata.get("model_version"),
+            "demo_version": None,
+            "versions": [
+                {
+                    "version": self.metadata.get("model_version", "unknown"),
+                    "dataset_type": self.metadata.get("dataset_type"),
+                    "status": self.metadata.get("status", "validated" if self.loaded else "unavailable"),
+                    "schema_version": self.schema_doc.get("schema_version"),
+                    "promoted_for_live": self.metadata.get("dataset_type") != "synthetic_demo",
+                }
+            ] if self.metadata else [],
+        }
+
+    def promote_version(self, version: str) -> dict[str, Any]:
+        """Validate and promote a registered model version (blocks synthetic models for live)."""
+        cand_dir = self.models_dir / version
+        if not cand_dir.is_dir():
+            return {"success": False, "message": f"Version directory not found: {version}"}
+
+        meta_path = cand_dir / ARTIFACT_NAMES["model_metadata"]
+        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+        if meta.get("dataset_type") == "synthetic_demo":
+            return {"success": False, "message": "Cannot promote synthetic_demo model as active Live Mode model."}
+
+        ok = self.load(version=version, verify_checksums=True)
+        if not ok:
+            return {"success": False, "message": self.load_error or "Validation failed."}
+
+        reg = self._read_registry() or {"versions": []}
+        reg["active_version"] = version
+        reg["updated_at"] = datetime.now(timezone.utc).isoformat()
+        for entry in reg.get("versions", []):
+            entry["promoted_for_live"] = (entry.get("version") == version)
+        self._registry_path().write_text(json.dumps(reg, indent=2), encoding="utf-8")
+
+        # Keep root copies aligned when promoting within main models_dir
+        for fname in ARTIFACT_NAMES.values():
+            src = cand_dir / fname
+            if src.exists() and cand_dir != self.models_dir:
+                shutil.copy2(src, self.models_dir / fname)
+        return {"success": True, "active_version": version, "message": f"Promoted {version} as active model."}
+
+    def rollback(self, target_version: str | None = None) -> dict[str, Any]:
+        """Roll back to a specified validated non-synthetic model version (or previous validated version)."""
+        reg = self._read_registry()
+        if not reg:
+            return {"success": False, "message": "No model registry found."}
+        current = reg.get("active_version")
+        candidates = [
+            v for v in reg.get("versions", [])
+            if v.get("dataset_type") != "synthetic_demo" and v.get("status") == "validated"
+        ]
+        if target_version:
+            chosen = next((v for v in candidates if v.get("version") == target_version), None)
+            if not chosen:
+                return {"success": False, "message": f"Validated live version '{target_version}' not found."}
+            return self.promote_version(target_version)
+
+        others = [v for v in candidates if v.get("version") != current]
+        if not others:
+            return {"success": False, "message": "No previous validated version available to roll back to."}
+        return self.promote_version(others[-1]["version"])
+
+    # ------------------------------------------------------------------ scoring
+    def score_anomaly_detailed(self, X_scaled: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Return (raw_decision_scores, anomaly_scores_0_100, is_anomaly_bool)."""
+        raw = self.isolation_forest.decision_function(X_scaled)
+        cal = self.metadata.get("stage1_calibration", self.thresholds) or {}
+        p05 = float(cal.get("benign_p05", -0.15))
+        p95 = float(cal.get("benign_p95", 0.15))
+        span = max(p95 - p05, 1e-6)
+        scores = np.clip((p95 - raw) / span * 100.0, 0.0, 100.0)
+        threshold = float(cal.get("anomaly_threshold_score", 70.0))
+        is_anom = scores >= threshold
+        return raw.astype(float), scores.astype(float), is_anom.astype(bool)
+
+    def score_anomaly(self, X_scaled: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Backward-compatible wrapper returning (anomaly_scores_0_100, is_anomaly_bool)."""
+        _, scores, is_anom = self.score_anomaly_detailed(X_scaled)
+        return scores, is_anom
+
+    def is_live_eligible(self) -> tuple[bool, str | None]:
+        """Return (eligible, reason). Synthetic/demo models are strictly blocked in Live Mode."""
+        if not self.loaded or self.preprocessor is None:
+            return False, self.load_error or "Models not loaded"
+        if self.schema_mismatch:
+            return False, self.load_error or "Feature schema mismatch"
+        if self.metadata.get("dataset_type") == "synthetic_demo":
+            return False, "Synthetic demo model cannot be used in Live Mode (synthetic fallback disabled)."
+        status = self.metadata.get("status")
+        if status and status != "validated":
+            return False, f"Model status is '{status}' (must be 'validated' for Live Mode)."
+        return True, None
+
+    def predict_batch(
+        self,
+        feature_dicts: list[dict[str, float]],
+        include_explanations: bool = True,
+        data_source: str = "live",
+    ) -> list[dict[str, Any]]:
+        """
+        Run both Stage 1 (IsolationForest) and Stage 2 (RandomForest) on EVERY flow.
+        In Live Mode, synthetic fallback is strictly disabled.
+        """
+        if not feature_dicts:
+            return []
+
+        if data_source == "live":
+            eligible, reason = self.is_live_eligible()
+            if not eligible:
+                return [
+                    {
+                        "decision": "INFERENCE_UNAVAILABLE",
+                        "prediction": "UNAVAILABLE",
+                        "attack_type": None,
+                        "confidence": 0.0,
+                        "anomaly_score": 0.0,
+                        "if_raw_score": 0.0,
+                        "is_anomaly": False,
+                        "rf_top_probabilities": {},
+                        "explanation": None,
+                        "model_version": self.metadata.get("model_version", "unavailable"),
+                        "error": f"LIVE CAPTURE ACTIVE — ML DETECTION UNAVAILABLE: {reason}",
+                    }
+                    for _ in feature_dicts
+                ]
+        elif not self.loaded or self.preprocessor is None:
+            return [
+                {
+                    "decision": "INFERENCE_UNAVAILABLE",
+                    "prediction": "UNAVAILABLE",
+                    "attack_type": None,
+                    "confidence": 0.0,
+                    "anomaly_score": 0.0,
+                    "if_raw_score": 0.0,
+                    "is_anomaly": False,
+                    "rf_top_probabilities": {},
+                    "explanation": None,
+                    "model_version": self.metadata.get("model_version", "unavailable"),
+                    "error": self.load_error or "Models not loaded",
+                }
+                for _ in feature_dicts
+            ]
+
+        t0 = time.perf_counter()
+        try:
+            X_scaled, quality = self.preprocessor.transform_dicts(feature_dicts)
+        except FeatureSchemaError as exc:
+            return [
+                {
+                    "decision": "INFERENCE_UNAVAILABLE",
+                    "prediction": "UNAVAILABLE",
+                    "attack_type": None,
+                    "confidence": 0.0,
+                    "anomaly_score": 0.0,
+                    "if_raw_score": 0.0,
+                    "is_anomaly": False,
+                    "rf_top_probabilities": {},
+                    "explanation": None,
+                    "model_version": self.metadata.get("model_version", "unavailable"),
+                    "error": str(exc),
+                }
+                for _ in feature_dicts
+            ]
+
+        raw_if, anom_scores, anom_flags = self.score_anomaly_detailed(X_scaled)
+
+        probas = self.random_forest.predict_proba(X_scaled)
+        best_cols = np.argmax(probas, axis=1)
+        encoded_preds = self.random_forest.classes_[best_cols]
+        labels = self.label_encoder.inverse_transform(encoded_preds)
+        all_class_names = [str(c) for c in self.label_encoder.inverse_transform(self.random_forest.classes_)]
+        confidences = probas[np.arange(len(X_scaled)), best_cols]
+
+        total_ms = (time.perf_counter() - t0) * 1000.0
+        per_flow_ms = round(total_ms / len(feature_dicts), 3)
+        self._last_latency_ms = total_ms
+        self._latency_samples_ms.append(per_flow_ms)
+
+        rf_imp = getattr(self.random_forest, "feature_importances_", None)
+        model_version = self.metadata.get("model_version", "v3.0")
+
+        results: list[dict[str, Any]] = []
+        for i in range(len(feature_dicts)):
+            label = str(labels[i])
+            conf = float(confidences[i])
+            anom = float(anom_scores[i])
+            raw_score = float(raw_if[i])
+            is_anom = bool(anom_flags[i])
+            is_malicious = label != "BENIGN"
+
+            # Top 5 probabilities for Flow Investigation
+            top_idx = np.argsort(probas[i])[::-1][:5]
+            top_probs = {all_class_names[int(k)]: round(float(probas[i, int(k)]), 5) for k in top_idx}
+
+            if not is_anom and not is_malicious:
+                decision = "NORMAL_TRAFFIC"
+                prediction = "BENIGN"
+                attack_type = None
+            elif is_anom and is_malicious:
+                decision = "STRONG_SUSPECTED_ATTACK"
+                prediction = "MALICIOUS"
+                attack_type = label
+            elif not is_anom and is_malicious:
+                decision = "SUSPECTED_KNOWN_ATTACK"
+                prediction = "MALICIOUS"
+                attack_type = label
+            else:
+                decision = "UNCLASSIFIED_ANOMALY"
+                prediction = "ANOMALY"
+                attack_type = "Unclassified Anomaly"
+
+            explanation = None
+            if include_explanations and decision != "NORMAL_TRAFFIC":
+                explanation = explain_prediction(
+                    raw_features=feature_dicts[i],
+                    scaled_row=X_scaled[i],
+                    rf_importances=rf_imp,
+                    feature_names=self.preprocessor.features,
+                    baseline_mean=getattr(self.preprocessor, "feature_mean_", None),
+                    baseline_std=getattr(self.preprocessor, "feature_std_", None),
+                )
+
+            results.append({
+                "decision": decision,
+                "prediction": prediction,
+                "attack_type": attack_type,
+                "confidence": round(conf, 4),
+                "anomaly_score": round(anom, 2),
+                "if_raw_score": round(raw_score, 6),
+                "is_anomaly": is_anom,
+                "rf_top_probabilities": top_probs,
+                "explanation": explanation,
+                "model_version": model_version,
+                "data_quality": quality,
+                "inference_latency_ms": per_flow_ms,
+            })
+        return results
+
+    def latency_percentiles(self) -> dict[str, float]:
+        if not self._latency_samples_ms:
+            return {"p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0, "samples": 0}
+        arr = np.asarray(self._latency_samples_ms, dtype=float)
+        return {
+            "p50_ms": round(float(np.percentile(arr, 50)), 3),
+            "p95_ms": round(float(np.percentile(arr, 95)), 3),
+            "p99_ms": round(float(np.percentile(arr, 99)), 3),
+            "samples": int(len(arr)),
+        }
+
+    def operational_states(self, capture_state: str = "STOPPED", active_mode: str = "IDLE") -> dict[str, Any]:
+        """Return explicit, honest SOC operational state flags."""
+        states: list[str] = []
+        if capture_state in ("RUNNING", "PAUSED"):
+            states.append("CAPTURE ACTIVE")
+            states.append("LIVE MODE")
+        else:
+            states.append("CAPTURE STOPPED")
+        if active_mode == "DEMO":
+            states.append("DEMO MODE")
+        elif active_mode == "PCAP":
+            states.append("PCAP MODE")
+
+        live_ok, live_reason = self.is_live_eligible()
+        if self.loading:
+            states.append("MODEL LOADING")
+        elif self.schema_mismatch:
+            states.append("FEATURE SCHEMA MISMATCH")
+            states.append("MODEL UNAVAILABLE")
+        elif live_ok:
+            states.append("MODEL VALIDATED")
+            if capture_state == "RUNNING":
+                states.append("INFERENCE ACTIVE")
+        else:
+            states.append("MODEL UNAVAILABLE")
+
+        if self.loaded and not self.metrics:
+            states.append("EVALUATION PENDING")
+
+        return {
+            "states": states,
+            "live_eligible": live_ok,
+            "live_block_reason": live_reason,
+            "model_version": self.metadata.get("model_version"),
+            "dataset_type": self.metadata.get("dataset_type"),
+            "dataset_name": self.metadata.get("dataset_name"),
+            "schema_version": self.schema_doc.get("schema_version"),
+            "schema_compatible": self.loaded and not self.schema_mismatch,
+            "health": "HEALTHY" if live_ok else ("DEMO_ONLY" if self.loaded else "UNAVAILABLE"),
+        }
+
+    def status(self) -> dict[str, Any]:
+        files = {k: self._path(k).exists() for k in ARTIFACT_NAMES}
+        live_ok, live_reason = self.is_live_eligible()
+        return {
+            "loaded": self.loaded,
+            "live_eligible": live_ok,
+            "live_block_reason": live_reason,
+            "model_status": self.metadata.get("status", "unknown"),
+            "error": self.load_error,
+            "files": files,
+            "active_dir": str(self.active_dir.name),
+            "schema_version": self.schema_doc.get("schema_version"),
+            "schema_hash": self.schema_doc.get("schema_hash"),
+            "n_features": self.schema_doc.get("n_features"),
+            "model_version": self.metadata.get("model_version"),
+            "dataset_type": self.metadata.get("dataset_type"),
+            "dataset_name": self.metadata.get("dataset_name"),
+            "dataset_warning": self.metadata.get("dataset_warning"),
+            "trained_at": self.metadata.get("trained_at"),
+            "model_load_ms": self.model_load_ms,
+            "stage1_algorithm": "sklearn.ensemble.IsolationForest",
+            "stage2_algorithm": "sklearn.ensemble.RandomForestClassifier",
+            "last_inference_latency_ms": round(self._last_latency_ms, 3),
+            "latency_percentiles": self.latency_percentiles(),
+            "thresholds": self.thresholds,
+            "training_history": self.training_history,
+            "metrics": self.metrics,
+        }
+
+
+# Process-wide singleton
+model_manager = ModelManager()

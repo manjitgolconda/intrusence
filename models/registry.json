@@ -1,0 +1,42 @@
+{
+  "updated_at": "2026-12-23T10:41:52.749390+00:00",
+  "active_version": "v3.0-cicids2017",
+  "demo_version": "v2.0-synthetic_demo",
+  "versions": [
+    {
+      "version": "v2.0-synthetic_demo",
+      "path": "models/v2.0-synthetic_demo",
+      "dataset_type": "synthetic_demo",
+      "status": "demo_only",
+      "schema_version": "2.0.0",
+      "promoted_for_live": false,
+      "note": "Preserved synthetic lab model for Demo Mode ONLY. Blocked in Live Mode."
+    },
+    {
+      "version": "v3.0-cicids2017",
+      "path": "models/v3.0-cicids2017",
+      "dataset_type": "cic-ids2017",
+      "status": "validated",
+      "schema_version": "3.0.0",
+      "schema_hash": "f2719ca3d5ddae5f",
+      "n_features": 65,
+      "n_classes": 15,
+      "trained_at": "2026-12-23T10:41:52.749390+00:00",
+      "model_load_seconds": 0.326,
+      "promoted_for_live": true,
+      "summary_metrics": {
+        "if_f1": 0.62522,
+        "if_roc_auc": 0.81566,
+        "if_fpr": 0.05545,
+        "rf_accuracy": 0.99871,
+        "rf_macro_f1": 0.82969,
+        "rf_weighted_f1": 0.99877,
+        "rf_binary_fpr": 0.00088,
+        "rf_binary_roc_auc": 0.99997,
+        "hybrid_f1": 0.87874,
+        "hybrid_recall": 0.9989,
+        "hybrid_fpr": 0.05632
+      }
+    }
+  ]
+}

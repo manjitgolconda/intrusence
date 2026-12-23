@@ -1,0 +1,37 @@
+{
+  "generated_at": "2026-12-23T10:51:02.082707+00:00",
+  "requested_duration_seconds": 30,
+  "executed_duration_seconds": 30.02,
+  "available_presets": {
+    "5m": 300,
+    "15m": 900,
+    "30m": 1800,
+    "1h": 3600,
+    "6h": 21600
+  },
+  "interface": "Ethernet 3",
+  "live_capture_active": true,
+  "capture_note": "Live monitoring started on Ethernet 3",
+  "model_version": "v3.0-cicids2017",
+  "model_load_ms": 525.83,
+  "summary": {
+    "total_packets": 4088,
+    "processed_packets": 911,
+    "dropped_packets": 0,
+    "completed_flows": 26,
+    "analyzed_flows": 26,
+    "invalid_flows": 0,
+    "avg_cpu_pct": 26.33,
+    "peak_cpu_pct": 49.9,
+    "avg_ram_mb": 336.7,
+    "peak_ram_mb": 338.0,
+    "ram_growth_mb": -16.4,
+    "p50_inference_ms": 23.357,
+    "p95_inference_ms": 42.575,
+    "p99_inference_ms": 44.283,
+    "db_start_mb": 1.168,
+    "db_end_mb": 1.459,
+    "db_growth_mb": 0.291,
+    "max_queue_depth": 3
+  }
+}

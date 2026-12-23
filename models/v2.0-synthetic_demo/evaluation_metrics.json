@@ -1,0 +1,336 @@
+{
+  "dataset_type": "synthetic_demo",
+  "dataset_warning": "Trained on synthetic lab data \u2014 DO NOT treat as real-world CIC-IDS2017 benchmark performance.",
+  "evaluated_at": "2026-12-23T07:25:10.951872+00:00",
+  "split": {
+    "method": "stratified_holdout",
+    "test_size": 0.2,
+    "random_state": 42
+  },
+  "stage1_isolation_forest": {
+    "algorithm": "sklearn.ensemble.IsolationForest",
+    "training_benign_samples": 3200,
+    "test_samples": 1458,
+    "train_seconds": 0.299,
+    "precision": 0.8485,
+    "recall": 0.3404,
+    "f1_score": 0.4859,
+    "false_positive_rate": 0.05,
+    "false_negative_rate": 0.6596,
+    "roc_auc": 0.7873
+  },
+  "stage2_random_forest": {
+    "algorithm": "sklearn.ensemble.RandomForestClassifier",
+    "training_samples": 5832,
+    "test_samples": 1458,
+    "n_classes": 13,
+    "train_seconds": 4.402,
+    "inference_ms_per_flow": 0.1131,
+    "accuracy": 0.8752,
+    "precision_macro": 0.5171,
+    "recall_macro": 0.5287,
+    "macro_f1": 0.5154,
+    "weighted_f1": 0.8338,
+    "binary_fpr": 0.0,
+    "binary_fnr": 0.0988,
+    "binary_roc_auc": 0.9988,
+    "per_class_f1": {
+      "BENIGN": 0.961,
+      "Bot": 0.7711,
+      "DDoS": 0.9756,
+      "DoS GoldenEye": 0.0,
+      "DoS Hulk": 0.713,
+      "DoS Slowloris": 0.0,
+      "FTP-Patator": 1.0,
+      "Infiltration": 0.0,
+      "PortScan": 1.0,
+      "SSH-Patator": 1.0,
+      "Web Attack-Brute Force": 0.2791,
+      "Web Attack-SQL Injection": 0.0,
+      "Web Attack-XSS": 0.0
+    },
+    "labels": [
+      "BENIGN",
+      "Bot",
+      "DDoS",
+      "DoS GoldenEye",
+      "DoS Hulk",
+      "DoS Slowloris",
+      "FTP-Patator",
+      "Infiltration",
+      "PortScan",
+      "SSH-Patator",
+      "Web Attack-Brute Force",
+      "Web Attack-SQL Injection",
+      "Web Attack-XSS"
+    ],
+    "confusion_matrix": [
+      [
+        800,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        18,
+        32,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        160,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        4,
+        0,
+        56,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        2,
+        0,
+        118,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        2,
+        0,
+        37,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        30,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        15,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        100,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        30,
+        0,
+        0,
+        0
+      ],
+      [
+        16,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        6,
+        0,
+        2
+      ],
+      [
+        7,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        5,
+        0,
+        0
+      ],
+      [
+        8,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        8,
+        0,
+        0
+      ]
+    ],
+    "top_feature_importances": [
+      {
+        "feature": "Destination Port",
+        "importance": 0.13764
+      },
+      {
+        "feature": "Flow Duration",
+        "importance": 0.11815
+      },
+      {
+        "feature": "Total Fwd Packets",
+        "importance": 0.11025
+      },
+      {
+        "feature": "Flow Bytes/s",
+        "importance": 0.06884
+      },
+      {
+        "feature": "Total Length of Fwd Packets",
+        "importance": 0.059
+      },
+      {
+        "feature": "Total Backward Packets",
+        "importance": 0.02618
+      },
+      {
+        "feature": "Down/Up Ratio",
+        "importance": 0.01155
+      },
+      {
+        "feature": "Bwd Packet Length Max",
+        "importance": 0.01102
+      },
+      {
+        "feature": "Init_Win_bytes_forward",
+        "importance": 0.01072
+      },
+      {
+        "feature": "Avg Fwd Segment Size",
+        "importance": 0.01065
+      },
+      {
+        "feature": "Bwd IAT Total",
+        "importance": 0.01047
+      },
+      {
+        "feature": "Bwd IAT Std",
+        "importance": 0.01039
+      },
+      {
+        "feature": "Fwd IAT Max",
+        "importance": 0.01038
+      },
+      {
+        "feature": "Bwd IAT Min",
+        "importance": 0.0103
+      },
+      {
+        "feature": "Packet Length Variance",
+        "importance": 0.01023
+      }
+    ]
+  },
+  "combined_system": {
+    "combined_binary_precision": 0.9382,
+    "combined_binary_recall": 0.9225,
+    "combined_binary_f1": 0.9303,
+    "combined_fpr": 0.05,
+    "combined_fnr": 0.0775,
+    "risk_prioritised_f1_at_25": 0.9303,
+    "risk_prioritised_recall_at_25": 0.9225
+  }
+}

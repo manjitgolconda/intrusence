@@ -95,3 +95,47 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
             detail="Admin access required",
         )
     return current_user
+
+
+def require_analyst_or_admin(current_user: User = Depends(get_current_user)) -> User:
+    """FastAPI dependency: allow analyst or admin (blocks read-only viewer)."""
+    if current_user.role not in ("admin", "analyst"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Analyst or Admin access required",
+        )
+    return current_user
+
+
+def get_user_from_token(token: str, db: Session) -> Optional[User]:
+    """Validate a raw JWT string (for authenticated WebSockets)."""
+    try:
+        payload = jwt.decode(token, _secret_key, algorithms=[_algorithm])
+        username = payload.get("sub")
+        if not username:
+            return None
+        return db.query(User).filter(User.username == username).first()
+    except JWTError:
+        return None
+
+
+def record_audit_log(
+    db: Session,
+    actor: str,
+    action: str,
+    role: Optional[str] = None,
+    resource: Optional[str] = None,
+    details: Optional[dict] = None,
+    ip_address: Optional[str] = None,
+) -> None:
+    """Persist an application audit log record."""
+    from backend.db.models import AuditLog
+    db.add(AuditLog(
+        actor=actor,
+        role=role,
+        action=action,
+        resource=resource,
+        details=details,
+        ip_address=ip_address,
+    ))
+    db.commit()
