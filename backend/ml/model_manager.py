@@ -317,6 +317,53 @@ class ModelManager:
             return {"success": False, "message": "No previous validated version available to roll back to."}
         return self.promote_version(others[-1]["version"])
 
+    def sync_db_models(self, db: Any) -> int:
+        """Ensure active SQLite MLModel rows reflect the currently loaded validated model version."""
+        if not self.loaded or db is None:
+            return 0
+        from backend.db.models import MLModel
+
+        ver = self.metadata.get("model_version") or "unknown"
+        trained_str = self.metadata.get("trained_at")
+        try:
+            trained_dt = datetime.fromisoformat(trained_str.replace("Z", "+00:00")) if trained_str else datetime.now(timezone.utc)
+        except Exception:
+            trained_dt = datetime.now(timezone.utc)
+
+        s1 = self.metrics.get("stage1_isolation_forest") or {}
+        s2 = self.metrics.get("stage2_random_forest") or {}
+
+        existing_active = db.query(MLModel).filter(MLModel.is_active == True).all()  # noqa: E712
+        if existing_active and all(m.version == ver for m in existing_active) and len(existing_active) == 2:
+            return 0
+
+        db.query(MLModel).update({"is_active": False})
+        db.add(MLModel(
+            name="Isolation Forest (sklearn)",
+            version=ver,
+            algorithm="IsolationForest",
+            precision=s1.get("precision"),
+            recall=s1.get("recall"),
+            f1_score=s1.get("f1_score"),
+            trained_at=trained_dt,
+            is_active=True,
+        ))
+        db.add(MLModel(
+            name="Random Forest Classifier (sklearn)",
+            version=ver,
+            algorithm="RandomForestClassifier",
+            accuracy=s2.get("accuracy"),
+            precision=s2.get("precision_macro"),
+            recall=s2.get("recall_macro"),
+            f1_score=s2.get("weighted_f1"),
+            macro_f1=s2.get("macro_f1"),
+            trained_at=trained_dt,
+            is_active=True,
+        ))
+        db.commit()
+        logger.info("Synced active DB MLModel metadata rows to %s", ver)
+        return 2
+
     # ------------------------------------------------------------------ scoring
     def score_anomaly_detailed(self, X_scaled: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Return (raw_decision_scores, anomaly_scores_0_100, is_anomaly_bool)."""

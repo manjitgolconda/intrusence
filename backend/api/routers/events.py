@@ -27,6 +27,7 @@ def list_events(
     data_source: Optional[str] = Query(default=None),
     source_ip: Optional[str] = Query(default=None),
     prediction: Optional[str] = Query(default=None),
+    exclude_benign: bool = Query(default=False),
 ):
     """Paginated list of traffic events with optional filters."""
     q = db.query(TrafficEvent).order_by(desc(TrafficEvent.timestamp))
@@ -44,6 +45,8 @@ def list_events(
         q = q.filter(TrafficEvent.source_ip.contains(source_ip))
     if prediction:
         q = q.filter(TrafficEvent.prediction == prediction.upper())
+    if exclude_benign:
+        q = q.filter(TrafficEvent.prediction != "BENIGN")
 
     total = q.count()
     pages = max(1, -(-total // page_size))  # ceil div
@@ -93,13 +96,18 @@ def list_alerts(
     _=Depends(get_current_user),
     status: Optional[str] = Query(default=None),
     severity: Optional[str] = Query(default=None),
+    data_source: Optional[str] = Query(default=None),
 ):
-    """List alerts with optional status/severity filter."""
+    """List alerts with optional status/severity/data_source filter."""
     q = db.query(Alert).options(joinedload(Alert.event)).order_by(desc(Alert.timestamp))
     if status:
         q = q.filter(Alert.status == status.upper())
     if severity:
         q = q.filter(Alert.severity == severity.upper())
+    if data_source and data_source.lower() != "all":
+        q = q.join(TrafficEvent, Alert.event_id == TrafficEvent.id).filter(
+            TrafficEvent.data_source == data_source.lower()
+        )
 
     alerts = q.all()
     return [

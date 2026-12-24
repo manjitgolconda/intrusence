@@ -276,9 +276,31 @@ def test_rbac_timeline_feedback_journey_topology_backup_and_ws(api_client: TestC
     if bp.exists():
         bp.unlink()
 
-    # Path traversal protection on research graph endpoint
-    bad_g = api_client.get("/api/research/graph/..%2F..%2F.env")
+    # Path traversal protection & auth requirement on research graph endpoint
+    assert api_client.get("/api/research/graph/01_dataset_class_distribution").status_code == 401
+    ok_g = api_client.get("/api/research/graph/01_dataset_class_distribution", headers=ah)
+    assert ok_g.status_code == 200 and ok_g.headers["content-type"] == "image/png"
+    bad_g = api_client.get("/api/research/graph/..%2F..%2F.env", headers=ah)
     assert bad_g.status_code in (400, 404)
+
+    # exclude_benign & alerts data_source filtering regression checks
+    ev_nb = api_client.get("/api/events?exclude_benign=true", headers=ah)
+    assert ev_nb.status_code == 200 and all(it["prediction"] != "BENIGN" for it in ev_nb.json()["items"])
+    al_live = api_client.get("/api/alerts?data_source=live", headers=ah)
+    assert al_live.status_code == 200 and len(al_live.json()) >= 1
+    al_demo = api_client.get("/api/alerts?data_source=demo", headers=ah)
+    assert al_demo.status_code == 200 and len(al_demo.json()) == 0
+
+    # Active SQLite models table sync check
+    from backend.ml.model_manager import model_manager
+    from backend.db.models import MLModel
+    db_s = SessionLocal()
+    try:
+        model_manager.sync_db_models(db_s)
+        active = db_s.query(MLModel).filter(MLModel.is_active == True).all()  # noqa: E712
+        assert len(active) == 2 and all(m.version == "v3.0-cicids2017" for m in active)
+    finally:
+        db_s.close()
 
     # WebSocket rejects unauthenticated connections
     with pytest.raises(Exception):

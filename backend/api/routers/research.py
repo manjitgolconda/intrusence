@@ -64,7 +64,7 @@ def get_research_summary(_=Depends(get_current_user)):
 
 
 @router.get("/research/graph/{name}")
-def get_research_graph(name: str):
+def get_research_graph(name: str, _=Depends(get_current_user)):
     """Serve a generated research PNG chart safely (strict filename allowlist)."""
     # Strict path traversal protection
     safe_name = Path(name).name

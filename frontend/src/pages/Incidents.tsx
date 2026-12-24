@@ -20,6 +20,7 @@ export default function IncidentsPage() {
   const [detail, setDetail] = useState<any>(null);
   const [timeline, setTimeline] = useState<any[]>([]);
   const [fbMsg, setFbMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [noteInput, setNoteInput] = useState('');
   const [assignInput, setAssignInput] = useState('');
 
@@ -28,6 +29,9 @@ export default function IncidentsPage() {
     try {
       const res = await client.get('/incidents', { params: { status: statusFilter } });
       setIncidents(res.data || []);
+      setError(null);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to load incidents.');
     } finally {
       setLoading(false);
     }
@@ -43,38 +47,62 @@ export default function IncidentsPage() {
     }
     setExpanded(id);
     setFbMsg(null);
-    const [res, tl] = await Promise.all([
-      client.get(`/incidents/${id}`),
-      client.get(`/incidents/${id}/timeline`),
-    ]);
-    setDetail(res.data);
-    setTimeline(tl.data?.timeline || []);
-    setNoteInput(res.data.notes || '');
-    setAssignInput(res.data.assigned_to || '');
+    setError(null);
+    try {
+      const [res, tl] = await Promise.all([
+        client.get(`/incidents/${id}`),
+        client.get(`/incidents/${id}/timeline`),
+      ]);
+      setDetail(res.data);
+      setTimeline(tl.data?.timeline || []);
+      setNoteInput(res.data.notes || '');
+      setAssignInput(res.data.assigned_to || '');
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to load incident details.');
+    }
   };
 
   const submitFeedback = async (id: number, label: string) => {
-    await client.post(`/incidents/${id}/feedback`, { label, notes: noteInput || undefined });
-    setFbMsg(`Saved analyst feedback: ${label}`);
-    const tl = await client.get(`/incidents/${id}/timeline`);
-    setTimeline(tl.data?.timeline || []);
+    setError(null);
+    try {
+      await client.post(`/incidents/${id}/feedback`, { label, notes: noteInput || undefined });
+      setFbMsg(`Saved analyst feedback: ${label}`);
+      const tl = await client.get(`/incidents/${id}/timeline`);
+      setTimeline(tl.data?.timeline || []);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to save feedback (analyst or admin role required).');
+    }
   };
 
   const exportFeedback = async (fmt: 'csv' | 'json') => {
-    const r = await client.get(`/feedback/export?format=${fmt}`, { responseType: 'blob' });
-    const url = URL.createObjectURL(r.data);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `intrusence_analyst_feedback.${fmt}`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setError(null);
+    try {
+      const r = await client.get(`/feedback/export?format=${fmt}`, { responseType: 'blob' });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `intrusence_analyst_feedback.${fmt}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to export analyst feedback.');
+    }
   };
 
   const updateIncident = async (id: number, payload: any) => {
-    await client.patch(`/incidents/${id}`, payload);
-    await load();
-    const res = await client.get(`/incidents/${id}`);
-    setDetail(res.data);
+    setError(null);
+    try {
+      await client.patch(`/incidents/${id}`, payload);
+      await load();
+      const [res, tl] = await Promise.all([
+        client.get(`/incidents/${id}`),
+        client.get(`/incidents/${id}/timeline`),
+      ]);
+      setDetail(res.data);
+      setTimeline(tl.data?.timeline || []);
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to update incident (analyst or admin role required).');
+    }
   };
 
   return (
@@ -87,6 +115,12 @@ export default function IncidentsPage() {
         <button onClick={() => exportFeedback('csv')} className="btn btn-ghost btn-sm">Export Feedback CSV</button>
         <button onClick={load} className="btn btn-ghost btn-sm"><RefreshCw size={13} /> Refresh</button>
       </PageHeader>
+
+      {error && (
+        <div className="p-4 rounded-xl mb-5 text-sm bg-[#181818] border border-red-500/40 text-[#FF3131]">
+          {typeof error === 'string' ? error : JSON.stringify(error)}
+        </div>
+      )}
 
       {loading && <div className="flex justify-center py-12"><Spinner size={28} /></div>}
 

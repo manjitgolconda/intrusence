@@ -11,6 +11,7 @@ export default function FlowInvestigationPage() {
   const [loading, setLoading] = useState(true);
   const [loadingJourney, setLoadingJourney] = useState(false);
   const [explaining, setExplaining] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [decisionFilter, setDecisionFilter] = useState('ALL');
   const [search, setSearch] = useState('');
 
@@ -19,6 +20,9 @@ export default function FlowInvestigationPage() {
     try {
       const r = await client.get('/flows/investigate', { params: { limit: 100, decision: decisionFilter } });
       setFlows(r.data.flows || []);
+      setError(null);
+    } catch (e: any) {
+      setError(e.response?.data?.detail || 'Failed to load recorded flows.');
     } finally {
       setLoading(false);
     }
@@ -29,10 +33,14 @@ export default function FlowInvestigationPage() {
   const selectFlow = async (fid: string) => {
     setSelectedId(fid);
     setDeepExp(null);
+    setError(null);
     setLoadingJourney(true);
     try {
       const r = await client.get(`/flows/${fid}/journey`);
       setJourney(r.data);
+    } catch (e: any) {
+      setJourney(null);
+      setError(e.response?.data?.detail || 'Failed to load flow journey.');
     } finally {
       setLoadingJourney(false);
     }
@@ -71,6 +79,12 @@ export default function FlowInvestigationPage() {
           <option value="UNCLASSIFIED_ANOMALY">Unclassified Anomaly</option>
         </select>
       </PageHeader>
+
+      {error && (
+        <div className="p-4 rounded-xl mb-5 text-sm bg-[#181818] border border-red-500/40 text-[#FF3131]">
+          {typeof error === 'string' ? error : JSON.stringify(error)}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="glass-panel p-4 max-h-[75vh] overflow-y-auto">

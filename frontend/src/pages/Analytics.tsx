@@ -26,17 +26,19 @@ export default function AnalyticsPage() {
   const [hourly, setHourly] = useState<any[]>([]);
   const [severityTrend, setSeverityTrend] = useState<any[]>([]);
   const [radarData, setRadarData] = useState<{ subject: string; A: number }[]>([]);
+  const [dataSource, setDataSource] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = async () => {
+  const fetchData = async (src: string = dataSource) => {
     setLoading(true);
     try {
+      const params = { data_source: src };
       const [td, hr, sv, rd] = await Promise.all([
-        client.get('/analytics/threat-distribution'),
-        client.get('/analytics/hourly'),
-        client.get('/analytics/severity-trend'),
-        client.get('/analytics/radar'),
+        client.get('/analytics/threat-distribution', { params }),
+        client.get('/analytics/hourly', { params }),
+        client.get('/analytics/severity-trend', { params }),
+        client.get('/analytics/radar', { params }),
       ]);
 
       setThreatDist(td.data);
@@ -54,7 +56,7 @@ export default function AnalyticsPage() {
     }
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(dataSource); }, [dataSource]);
 
   if (loading && threatDist.length === 0 && hourly.length === 0) {
     return (
@@ -72,7 +74,14 @@ export default function AnalyticsPage() {
   return (
     <div className="p-8 pb-20 max-w-screen-2xl mx-auto fade-in">
       <PageHeader title="Analytics" subtitle="Threat intelligence · statistical breakdown · trend analysis">
-        <button onClick={fetchData} disabled={loading} className="btn btn-ghost btn-sm">
+        <select value={dataSource} onChange={e => setDataSource(e.target.value)} className="form-input form-select py-1.5 text-xs w-auto">
+          <option value="all">All Sources</option>
+          <option value="live">LIVE Only</option>
+          <option value="pcap">PCAP Only</option>
+          <option value="demo">DEMO Only</option>
+          <option value="dataset">DATASET Only</option>
+        </select>
+        <button onClick={() => fetchData(dataSource)} disabled={loading} className="btn btn-ghost btn-sm">
           {loading ? <Spinner size={13} /> : <RefreshCw size={13} />}
           Refresh
         </button>
@@ -84,7 +93,7 @@ export default function AnalyticsPage() {
             <AlertCircle size={16} />
             <span>{error}</span>
           </div>
-          <button onClick={fetchData} className="btn btn-ghost btn-sm">Retry</button>
+          <button onClick={() => fetchData(dataSource)} className="btn btn-ghost btn-sm">Retry</button>
         </div>
       )}
 
@@ -110,7 +119,11 @@ export default function AnalyticsPage() {
                   ))}
                 </Pie>
                 <Tooltip {...CHART_TOOLTIP_STYLE}
-                  formatter={(v: any, name: any) => [`${v} (${((v / totalThreats) * 100).toFixed(1)}%)`, name]} />
+                  formatter={(v: any, name: any) => {
+                    const num = Number(v) || 0;
+                    const pct = totalThreats > 0 ? ((num / totalThreats) * 100).toFixed(1) : '0.0';
+                    return [`${num} (${pct}%)`, name];
+                  }} />
                 <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: '11px', color: '#888888' }} />
               </PieChart>
             </ResponsiveContainer>
@@ -201,8 +214,8 @@ export default function AnalyticsPage() {
         </div>
         <div className="mt-4 flex flex-wrap gap-4">
           {[
-            { label: '0–29 LOW', color: '#888888' }, { label: '30–59 MEDIUM', color: '#FFB000' },
-            { label: '60–79 HIGH', color: '#FF6B00' }, { label: '80–100 CRITICAL', color: '#FF3131' },
+            { label: '0–24 LOW', color: '#888888' }, { label: '25–49 MEDIUM', color: '#FFB000' },
+            { label: '50–74 HIGH', color: '#FF6B00' }, { label: '75–100 CRITICAL', color: '#FF3131' },
           ].map(({ label, color }) => (
             <div key={label} className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-sm flex-shrink-0" style={{ background: color }} />

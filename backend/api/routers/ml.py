@@ -119,6 +119,7 @@ def promote_model_version(
     res = model_manager.promote_version(version)
     if not res["success"]:
         raise HTTPException(status_code=400, detail=res["message"])
+    model_manager.sync_db_models(db)
     record_audit_log(db, actor=current_user.username, role=current_user.role, action="MODEL_PROMOTE", resource=version)
     return res
 
@@ -133,6 +134,7 @@ def rollback_model_version(
     res = model_manager.rollback(target_version=target_version)
     if not res["success"]:
         raise HTTPException(status_code=400, detail=res["message"])
+    model_manager.sync_db_models(db)
     record_audit_log(db, actor=current_user.username, role=current_user.role, action="MODEL_ROLLBACK", resource=res.get("active_version"))
     return res
 

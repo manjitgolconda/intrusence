@@ -12,11 +12,10 @@ export default function ThreatDetectionPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const params: any = { page: 1, page_size: 40 };
+      const params: any = { page: 1, page_size: 40, exclude_benign: true };
       if (source !== 'All') params.data_source = source;
       const res = await client.get('/events', { params });
-      const items = (res.data.items || []).filter((e: any) => e.prediction !== 'BENIGN');
-      setEvents(items);
+      setEvents(res.data.items || []);
     } finally {
       setLoading(false);
     }
@@ -99,7 +98,7 @@ export default function ThreatDetectionPage() {
                     )}
                   </div>
                 ) : (
-                  <p className="text-xs text-[#888888]">Local feature attribution is attached to detections produced by the v2 live/PCAP inference pipeline.</p>
+                  <p className="text-xs text-[#888888]">Local feature attribution is attached to detections produced by the v3.0 live/PCAP inference pipeline.</p>
                 )}
 
                 {e.risk_components && (

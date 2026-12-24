@@ -47,9 +47,13 @@ export default function LiveTrafficPage() {
 
   useEffect(() => {
     if (!paused && wsData?.packets?.length) {
+      const pktKey = (p: PacketRow) =>
+        `${p.timestamp}|${p.src_ip}|${p.src_port}|${p.dst_ip}|${p.dst_port}|${p.length}|${p.flags}`;
       setPackets(prev => {
-        const merged = [...wsData.packets, ...prev];
-        return merged.slice(0, limit);
+        const seen = new Set(prev.map(pktKey));
+        const fresh = wsData.packets.filter(p => !seen.has(pktKey(p)));
+        if (fresh.length === 0) return prev;
+        return [...fresh, ...prev].slice(0, limit);
       });
     }
   }, [wsData, paused, limit]);

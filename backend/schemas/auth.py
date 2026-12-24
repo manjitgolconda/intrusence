@@ -2,7 +2,7 @@
 Pydantic schemas for authentication requests and responses.
 """
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
 from typing import Optional
 
@@ -24,14 +24,13 @@ class ChangePasswordRequest(BaseModel):
 
 
 class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     username: str
     role: str
     must_change_password: bool = False
     created_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class ErrorResponse(BaseModel):

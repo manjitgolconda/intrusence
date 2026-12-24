@@ -32,10 +32,11 @@ interface PaginatedEvents {
 const ALL_ATTACK_TYPES = [
   'All Types', 'BENIGN', 'DDoS', 'DoS Hulk', 'DoS GoldenEye', 'DoS Slowloris',
   'DoS SlowHTTPTest', 'FTP-Patator', 'SSH-Patator', 'PortScan', 'Bot',
-  'Infiltration', 'Web Attack-Brute Force', 'Web Attack-XSS', 'Web Attack-SQL Injection',
+  'Heartbleed', 'Infiltration', 'Web Attack-Brute Force', 'Web Attack-XSS',
+  'Web Attack-SQL Injection', 'Unclassified Anomaly',
 ];
 const SEVERITIES = ['All', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
-const DATA_SOURCES = ['All', 'live', 'demo', 'dataset'];
+const DATA_SOURCES = ['All', 'live', 'pcap', 'demo', 'dataset'];
 const PAGE_SIZE = 10;
 
 export default function EventsPage() {
@@ -174,13 +175,21 @@ export default function EventsPage() {
                     <td className="font-mono text-xs tabular-nums">{e.packet_count?.toLocaleString()}</td>
                     <td className="font-mono text-xs tabular-nums">{e.byte_count?.toLocaleString()}</td>
                     <td>
-                      <span className={`badge ${e.prediction === 'MALICIOUS' ? 'badge-critical' : 'badge-low'}`}>
-                        {e.prediction === 'MALICIOUS' ? (
-                          <><span className="w-1.5 h-1.5 rounded-full bg-[#FF3131] inline-block" /> MALICIOUS</>
-                        ) : (
-                          <><span className="w-1.5 h-1.5 rounded-full bg-[#888888] inline-block" /> BENIGN</>
-                        )}
-                      </span>
+                      {e.prediction === 'MALICIOUS' ? (
+                        <span className="badge badge-critical">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#FF3131] inline-block" /> MALICIOUS
+                        </span>
+                      ) : e.prediction === 'ANOMALY' ? (
+                        <span className="badge badge-medium">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#FFB000] inline-block" /> ANOMALY
+                        </span>
+                      ) : e.prediction === 'UNAVAILABLE' ? (
+                        <span className="badge badge-low">UNAVAILABLE</span>
+                      ) : (
+                        <span className="badge badge-low">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#888888] inline-block" /> BENIGN
+                        </span>
+                      )}
                     </td>
                     <td className="text-xs max-w-[160px]">
                       <span className="truncate block" title={e.attack_type || '—'}>

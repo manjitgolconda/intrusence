@@ -72,9 +72,17 @@ async def lifespan(app: FastAPI):
     # Load genuine ML models (non-fatal if not yet trained)
     try:
         from backend.services.inference_engine import load_models
+        from backend.ml.model_manager import model_manager
+        from backend.db import session as db_session
         loaded = load_models()
         if loaded:
             logger.info("ML models loaded successfully.")
+            if db_session.SessionLocal is not None:
+                _db = db_session.SessionLocal()
+                try:
+                    model_manager.sync_db_models(_db)
+                finally:
+                    _db.close()
         else:
             logger.warning("ML models not found. Run: python -m backend.scripts.train_models")
     except Exception as e:

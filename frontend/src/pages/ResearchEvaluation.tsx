@@ -7,6 +7,8 @@ export default function ResearchEvaluationPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [selectedGraph, setSelectedGraph] = useState<string | null>(null);
+  const [graphUrl, setGraphUrl] = useState<string | null>(null);
+  const [graphError, setGraphError] = useState<string | null>(null);
 
   useEffect(() => {
     client.get('/research/summary').then(r => {
@@ -14,6 +16,28 @@ export default function ResearchEvaluationPage() {
       if (r.data?.graphs?.length) setSelectedGraph(r.data.graphs[0]);
     }).finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!selectedGraph) return;
+    let active = true;
+    let objectUrl: string | null = null;
+    setGraphError(null);
+    client.get(`/research/graph/${selectedGraph}`, { responseType: 'blob' })
+      .then(res => {
+        if (!active) return;
+        objectUrl = URL.createObjectURL(res.data);
+        setGraphUrl(objectUrl);
+      })
+      .catch(() => {
+        if (!active) return;
+        setGraphUrl(null);
+        setGraphError('Unable to load graph image.');
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedGraph]);
 
   if (loading) return <div className="flex justify-center py-20"><Spinner size={30} /></div>;
   if (!data?.available) {
@@ -59,8 +83,14 @@ export default function ResearchEvaluationPage() {
           ))}
         </div>
         {selectedGraph && (
-          <div className="rounded-xl bg-white p-3 flex justify-center">
-            <img src={`/api/research/graph/${selectedGraph}`} alt={selectedGraph} className="max-h-[520px] object-contain" />
+          <div className="rounded-xl bg-white p-3 flex justify-center min-h-[240px] items-center">
+            {graphError ? (
+              <span className="text-xs text-red-600">{graphError}</span>
+            ) : graphUrl ? (
+              <img src={graphUrl} alt={selectedGraph} className="max-h-[520px] object-contain" />
+            ) : (
+              <Spinner size={24} />
+            )}
           </div>
         )}
       </div>

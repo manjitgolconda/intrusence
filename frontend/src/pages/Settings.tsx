@@ -48,6 +48,43 @@ export default function SettingsPage() {
   const [info, setInfo] = useState<SystemInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [currentPw, setCurrentPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [pwStatus, setPwStatus] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwBusy(true);
+    setPwStatus(null);
+    try {
+      const r = await client.post('/auth/change-password', { current_password: currentPw, new_password: newPw });
+      setPwStatus({ ok: true, msg: r.data?.message || 'Password updated successfully.' });
+      setCurrentPw('');
+      setNewPw('');
+    } catch (err: any) {
+      const msg = err.response?.data?.detail || 'Failed to update password.';
+      setPwStatus({ ok: false, msg: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  const handleBackup = async () => {
+    setBackupBusy(true);
+    setBackupStatus(null);
+    try {
+      const r = await client.post('/system/backup');
+      setBackupStatus({ ok: true, msg: `Backup created: ${r.data.backup_file} (${r.data.size_mb} MB)` });
+    } catch (err: any) {
+      const msg = err.response?.data?.detail || 'Backup failed (admin role required).';
+      setBackupStatus({ ok: false, msg: typeof msg === 'string' ? msg : JSON.stringify(msg) });
+    } finally {
+      setBackupBusy(false);
+    }
+  };
 
   const checkHealth = async () => {
     setChecking(true);
@@ -176,6 +213,38 @@ export default function SettingsPage() {
           <Info size={12} className="inline mr-1.5 text-[#E50914]" />
           Token expires after {info?.risk_config.token_expire_minutes ?? '—'} minutes. Rate-limited to 5 login attempts per 60 seconds.
         </div>
+
+        <form onSubmit={handleChangePassword} className="mt-5 pt-5 border-t border-[#262626] grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+          <div>
+            <label className="text-[11px] text-[#888888] block mb-1">Current Password</label>
+            <input type="password" value={currentPw} onChange={e => setCurrentPw(e.target.value)} required minLength={8} className="form-input py-2 text-xs" placeholder="Current password" />
+          </div>
+          <div>
+            <label className="text-[11px] text-[#888888] block mb-1">New Password (min 10 chars)</label>
+            <input type="password" value={newPw} onChange={e => setNewPw(e.target.value)} required minLength={10} className="form-input py-2 text-xs" placeholder="New strong password" />
+          </div>
+          <button type="submit" disabled={pwBusy} className="btn btn-primary py-2 text-xs justify-center">
+            {pwBusy ? <Spinner size={12} /> : 'Change Password'}
+          </button>
+        </form>
+        {pwStatus && (
+          <p className={`mt-2 text-xs ${pwStatus.ok ? 'text-emerald-400' : 'text-[#FF3131]'}`}>{pwStatus.msg}</p>
+        )}
+
+        {user?.role === 'admin' && (
+          <div className="mt-5 pt-5 border-t border-[#262626] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-[#F5F5F5]">Online Database Backup</p>
+              <p className="text-[11px] text-[#888888]">Creates a safe SQLite snapshot inside <span className="font-mono">backups/</span>.</p>
+            </div>
+            <button type="button" onClick={handleBackup} disabled={backupBusy} className="btn btn-ghost btn-sm">
+              {backupBusy ? <Spinner size={12} /> : 'Create Backup'}
+            </button>
+            {backupStatus && (
+              <p className={`w-full text-xs ${backupStatus.ok ? 'text-emerald-400' : 'text-[#FF3131]'}`}>{backupStatus.msg}</p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Risk Score Formula */}

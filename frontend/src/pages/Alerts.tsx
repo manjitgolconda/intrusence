@@ -34,6 +34,7 @@ export default function AlertsPage() {
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [status, setStatus] = useState('All');
   const [severity, setSeverity] = useState('All');
+  const [dataSource, setDataSource] = useState('all');
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const fetchAlerts = useCallback(async () => {
@@ -42,6 +43,7 @@ export default function AlertsPage() {
       const params: any = {};
       if (status !== 'All') params.status = status;
       if (severity !== 'All') params.severity = severity;
+      if (dataSource !== 'all') params.data_source = dataSource;
       const res = await client.get('/alerts', { params });
       setAlerts(res.data.items || res.data);
       setError(null);
@@ -54,7 +56,7 @@ export default function AlertsPage() {
     } finally {
       setLoading(false);
     }
-  }, [status, severity]);
+  }, [status, severity, dataSource]);
 
   useEffect(() => { fetchAlerts(); }, [fetchAlerts]);
 
@@ -126,6 +128,14 @@ export default function AlertsPage() {
           className="form-input form-select py-2 text-sm w-auto min-w-[140px]">
           {SEVERITIES.map(s => <option key={s} value={s}>{s === 'All' ? 'All Severities' : s}</option>)}
         </select>
+        <select value={dataSource} onChange={e => setDataSource(e.target.value)}
+          className="form-input form-select py-2 text-sm w-auto min-w-[140px]">
+          <option value="all">All Sources</option>
+          <option value="live">LIVE Only</option>
+          <option value="pcap">PCAP Only</option>
+          <option value="demo">DEMO Only</option>
+          <option value="dataset">DATASET Only</option>
+        </select>
         {loading && <Spinner size={16} />}
         <span className="ml-auto text-xs text-[#888888]">{alerts.length} alerts</span>
       </div>
@@ -190,7 +200,7 @@ export default function AlertsPage() {
                   </div>
                   <div>
                     <p className="text-[10px] text-[#888888] uppercase tracking-wider mb-1">Confidence</p>
-                    <p className="text-sm font-mono text-[#F5F5F5]">{(alert.confidence * 100).toFixed(1)}%</p>
+                    <p className="text-sm font-mono text-[#F5F5F5]">{alert.confidence != null ? `${(alert.confidence * 100).toFixed(1)}%` : '—'}</p>
                   </div>
                   <div>
                     <p className="text-[10px] text-[#888888] uppercase tracking-wider mb-1">Updated By</p>

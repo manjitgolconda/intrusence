@@ -279,10 +279,10 @@ export default function Dashboard() {
         {/* 4 stat cards */}
         <div className="lg:col-span-4 grid grid-cols-2 xl:grid-cols-4 gap-5">
           <StatCard
-            title="Total Packets"
+            title="Traffic Flows"
             value={stats?.totalTraffic.toLocaleString()}
             icon={<Activity size={18} className="text-[#F5F5F5]" />}
-            sub="Total traffic events"
+            sub="Total flow events"
           />
           <StatCard
             title="Anomalies (IF)"
@@ -307,7 +307,7 @@ export default function Dashboard() {
 
         {/* Risk Gauge */}
         <div className="stat-card flex flex-col items-center justify-center"
-          style={{ borderColor: score >= 80 ? 'rgba(255,49,49,0.5)' : score >= 60 ? 'rgba(255,107,0,0.4)' : '#262626' }}>
+          style={{ borderColor: score >= 75 ? 'rgba(255,49,49,0.5)' : score >= 50 ? 'rgba(255,107,0,0.4)' : '#262626' }}>
           <RiskGauge score={score} />
         </div>
       </div>

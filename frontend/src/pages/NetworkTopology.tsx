@@ -7,6 +7,7 @@ export default function NetworkTopologyPage() {
   const [data, setData] = useState<any>(null);
   const [selected, setSelected] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [hours, setHours] = useState(24);
   const [protocol, setProtocol] = useState('ALL');
   const [minRisk, setMinRisk] = useState(0);
@@ -17,6 +18,9 @@ export default function NetworkTopologyPage() {
     try {
       const r = await client.get('/topology', { params: { hours, protocol, min_risk: minRisk, data_source: source } });
       setData(r.data);
+      setError(null);
+    } catch (e: any) {
+      setError(e.response?.data?.detail || 'Failed to load passive network topology.');
     } finally {
       setLoading(false);
     }
@@ -25,8 +29,13 @@ export default function NetworkTopologyPage() {
   useEffect(() => { load(); }, [hours, protocol, minRisk, source]);
 
   const inspectAsset = async (ip: string) => {
-    const r = await client.get(`/topology/asset/${encodeURIComponent(ip)}`);
-    setSelected(r.data);
+    try {
+      const r = await client.get(`/topology/asset/${encodeURIComponent(ip)}`);
+      setSelected(r.data);
+      setError(null);
+    } catch (e: any) {
+      setError(e.response?.data?.detail || `Failed to load history for ${ip}.`);
+    }
   };
 
   // Layout nodes in two clean concentric columns/circles (internal left/inner, external right/outer)
@@ -83,6 +92,12 @@ export default function NetworkTopologyPage() {
         <span>{data?.disclaimer || 'Passively observed authorised network metadata only. Does not represent unobserved devices.'}</span>
       </div>
 
+      {error && (
+        <div className="p-4 rounded-xl mb-5 text-sm bg-[#181818] border border-red-500/40 text-[#FF3131]">
+          {typeof error === 'string' ? error : JSON.stringify(error)}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 glass-panel p-5">
           {loading ? (
@@ -94,6 +109,7 @@ export default function NetworkTopologyPage() {
               <text x="240" y="26" textAnchor="middle" fill="#888888" fontSize="11">Observed Internal Hosts ({internals.length})</text>
               <text x="560" y="26" textAnchor="middle" fill="#888888" fontSize="11">External Endpoints ({externals.length})</text>
               {edges.map((e, i) => {
+                if (e.source === e.target) return null;
                 const a = pos[e.source], b = pos[e.target];
                 if (!a || !b) return null;
                 return (
@@ -109,6 +125,7 @@ export default function NetworkTopologyPage() {
                 const r = Math.min(20, 8 + Math.log2(n.flow_count + 1) * 2);
                 return (
                   <g key={n.id} onClick={() => inspectAsset(n.id)} style={{ cursor: 'pointer' }}>
+                    <title>{`${n.id} (${n.type}) · ${n.risk_level} risk (${n.max_risk_score}) · ${n.flow_count} flows`}</title>
                     <circle cx={p.x} cy={p.y} r={r} fill={nodeColor(n.risk_level)} fillOpacity={0.85} stroke="#050505" strokeWidth={2} />
                     <text x={p.x} y={p.y + r + 12} textAnchor="middle" fill="#E5E7EB" fontSize="8.5" fontFamily="monospace">{n.id}</text>
                   </g>
