@@ -1,5 +1,7 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import client from '../api/client';
+import { useAppStore } from '../store/useAppStore';
+import { wsHub } from '../services/wsHub';
 
 interface User {
   id: number;
@@ -23,7 +25,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Restore and verify session on mount
   useEffect(() => {
     const storedToken = localStorage.getItem('ainids_token');
     const storedUser = localStorage.getItem('ainids_user');
@@ -36,7 +37,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(storedToken);
     if (storedUser) {
       try {
-        setUser(JSON.parse(storedUser));
+        const parsed = JSON.parse(storedUser);
+        setUser(parsed);
+        if (parsed?.username) {
+          useAppStore.getState().hydrateForUser(parsed.username);
+        }
       } catch {
         localStorage.removeItem('ainids_user');
       }
@@ -46,8 +51,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then((res) => {
         setUser(res.data);
         localStorage.setItem('ainids_user', JSON.stringify(res.data));
+        if (res.data?.username) {
+          useAppStore.getState().hydrateForUser(res.data.username);
+        }
       })
       .catch(() => {
+        wsHub.closeAll();
+        useAppStore.getState().clearSensitiveOnLogout();
         setToken(null);
         setUser(null);
         localStorage.removeItem('ainids_token');
@@ -65,9 +75,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('ainids_token', access_token);
     localStorage.setItem('ainids_user', JSON.stringify(userData));
     client.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
+    if (userData?.username) {
+      useAppStore.getState().hydrateForUser(userData.username);
+    }
   };
 
   const logout = () => {
+    wsHub.closeAll();
+    useAppStore.getState().clearSensitiveOnLogout();
     setToken(null);
     setUser(null);
     localStorage.removeItem('ainids_token');

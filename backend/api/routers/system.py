@@ -18,6 +18,12 @@ from backend.db.models import MLModel, TrafficEvent, Alert, User, Incident
 from backend.ml.model_manager import ATTACK_SEVERITY_MAP, model_manager
 from backend.services.health_service import apply_retention_policy, collect_system_health
 from backend.services.risk_engine import DEFAULT_WEIGHTS, SEVERITY_BANDS
+from backend.utils.datetime_utils import (
+    DEFAULT_DISPLAY_TIMEZONE,
+    SERVER_STARTUP_UTC,
+    serialize_utc,
+    utc_now,
+)
 from backend.utils.security import get_current_user, record_audit_log, require_admin
 
 router = APIRouter(prefix="/api/system", tags=["System"])
@@ -74,7 +80,7 @@ def get_system_info(
                     "recall": m.recall,
                     "f1_score": m.f1_score,
                     "macro_f1": m.macro_f1,
-                    "trained_at": m.trained_at.isoformat() if m.trained_at else None,
+                    "trained_at": serialize_utc(m.trained_at),
                 }
                 for m in active_models
             ],
@@ -90,6 +96,20 @@ def get_system_info(
     }
 
 
+@router.get("/time")
+def get_server_time(_=Depends(get_current_user)):
+    """Return authoritative backend UTC clock for frontend skew/drift detection."""
+    now = utc_now()
+    local_tz = datetime.now().astimezone().tzname() or "UTC"
+    return {
+        "server_utc": serialize_utc(now, include_ms=True),
+        "server_epoch_ms": int(now.timestamp() * 1000),
+        "default_display_timezone": DEFAULT_DISPLAY_TIMEZONE,
+        "server_local_timezone": local_tz,
+        "startup_utc": serialize_utc(SERVER_STARTUP_UTC, include_ms=True),
+    }
+
+
 @router.get("/health")
 def get_system_health(
     db: Session = Depends(get_db),
@@ -97,6 +117,117 @@ def get_system_health(
 ):
     """Live CPU, RAM, DB size, capture throughput, queue depth, and inference latency."""
     return collect_system_health(db=db, persist=False)
+
+
+@router.get("/readiness")
+def get_system_readiness(
+    db: Session = Depends(get_db),
+    _=Depends(get_current_user),
+):
+    """
+    7-point deployment readiness check.
+    Note: capture_running=False is an expected idle state and does not fail readiness.
+    """
+    from backend.capture.capture_manager import capture_manager
+    from backend.capture.interface_manager import list_interfaces
+
+    db_ok = True
+    db_detail = "Database reachable"
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:
+        db_ok = False
+        db_detail = f"Database error: {exc}"
+
+    live_ok, live_reason = model_manager.is_live_eligible()
+    models_loaded = bool(model_manager.loaded)
+    models_compatible = bool(model_manager.loaded and not model_manager.schema_mismatch and live_ok)
+
+    env = check_capture_environment()
+    driver_ok = bool(env.get("capture_driver_available") and env.get("scapy_available"))
+    ifaces = list_interfaces()
+    usable_ifaces = [i for i in ifaces if i.get("capture_supported")]
+    iface_ok = len(usable_ifaces) > 0
+    capture_state = capture_manager.worker.state
+    capture_running = capture_state == "RUNNING"
+
+    checks = [
+        {
+            "key": "backend_available",
+            "label": "Backend Available",
+            "ok": True,
+            "required": True,
+            "detail": "FastAPI service responding normally.",
+        },
+        {
+            "key": "database_available",
+            "label": "Database Available",
+            "ok": db_ok,
+            "required": True,
+            "detail": db_detail,
+        },
+        {
+            "key": "models_loaded",
+            "label": "ML Models Loaded",
+            "ok": models_loaded,
+            "required": True,
+            "detail": f"Active version: {model_manager.metadata.get('model_version')}" if models_loaded else (model_manager.load_error or "Models not loaded."),
+        },
+        {
+            "key": "models_compatible",
+            "label": "Models Live-Compatible",
+            "ok": models_compatible,
+            "required": True,
+            "detail": (
+                f"Schema {model_manager.schema_doc.get('schema_version')} ({model_manager.schema_doc.get('n_features')} features) validated."
+                if models_compatible
+                else (live_reason or "Feature schema mismatch or non-validated model.")
+            ),
+        },
+        {
+            "key": "capture_driver_available",
+            "label": "Capture Driver Available",
+            "ok": driver_ok,
+            "required": True,
+            "detail": (
+                f"{env.get('driver_detail', 'Unknown driver status')} (Scapy={'yes' if env.get('scapy_available') else 'no'})"
+            ),
+        },
+        {
+            "key": "capture_interface_available",
+            "label": "Capture Interface Available",
+            "ok": iface_ok,
+            "required": True,
+            "detail": f"{len(usable_ifaces)} capture-capable interface(s) detected." if iface_ok else "No capture-capable interfaces found.",
+        },
+        {
+            "key": "capture_running",
+            "label": "Capture Running",
+            "ok": capture_running,
+            "required": False,
+            "detail": (
+                f"Capturing on '{capture_manager.worker.interface}'."
+                if capture_running
+                else f"Idle ({capture_state}). Start capture manually from Network Monitor > Capture Setup."
+            ),
+        },
+    ]
+
+    required_ready = all(c["ok"] for c in checks if c["required"])
+    return {
+        "ready": required_ready,
+        "backend_available": True,
+        "database_available": db_ok,
+        "models_loaded": models_loaded,
+        "models_compatible": models_compatible,
+        "capture_driver_available": driver_ok,
+        "capture_interface_available": iface_ok,
+        "capture_running": capture_running,
+        "capture_state": capture_state,
+        "model_version": model_manager.metadata.get("model_version"),
+        "checked_at": serialize_utc(utc_now(), include_ms=True),
+        "checks": checks,
+    }
 
 
 @router.post("/retention")

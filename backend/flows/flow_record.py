@@ -67,6 +67,10 @@ class PacketMeta:
     window: int = -1          # TCP window (or -1)
     iface: str = ""
     direction: str = ""       # inbound / outbound / internal / external (set by filter)
+    ip_id: int = -1           # IPv4 Identification header field (for exact duplicate detection)
+    tcp_seq: int = -1         # TCP sequence number (for exact duplicate detection; preserves bursts)
+    src_mac: str | None = None  # L2 source MAC when genuinely visible (Ether layer)
+    dst_mac: str | None = None  # L2 destination MAC when genuinely visible (Ether layer)
 
 
 @dataclass
@@ -116,9 +120,15 @@ class FlowRecord:
     fin_fwd: bool = False
     fin_bwd: bool = False
     rst_seen: bool = False
+    syn_fin_same_packet: int = 0
+    syn_rst_same_packet: int = 0
+    null_flag_packets: int = 0
+    syn_ack_seen: bool = False
     state: str = "NEW"
     termination_reason: str = ""
     last_reported_ts: float = 0.0
+    src_mac: str | None = None
+    dst_mac: str | None = None
 
     def __post_init__(self) -> None:
         self.active_start = self.start_ts
@@ -133,12 +143,13 @@ class FlowRecord:
         # Active / idle periods (CICFlowMeter updateActiveIdleTime)
         gap = ts_us - self.active_end * 1e6
         if gap > activity_timeout_us:
-            dur = (self.active_end - self.active_start) * 1e6
+            dur = max(0.0, (self.active_end - self.active_start) * 1e6)
             if dur > 0:
                 self.active.add(dur)
             self.idle.add(gap)
             self.active_start = pkt.ts
-        self.active_end = pkt.ts
+        if pkt.ts >= self.active_end:
+            self.active_end = pkt.ts
 
         self.all_len.add(pkt.payload_len)
         flags = pkt.flags or ""
@@ -147,6 +158,10 @@ class FlowRecord:
                 self.flag_counts[ch] += 1
 
         if is_forward:
+            if self.src_mac is None and pkt.src_mac:
+                self.src_mac = pkt.src_mac
+            if self.dst_mac is None and pkt.dst_mac:
+                self.dst_mac = pkt.dst_mac
             if self.last_fwd_ts >= 0:
                 self.fwd_iat.add(max(0.0, ts_us - self.last_fwd_ts * 1e6))
             self.last_fwd_ts = pkt.ts
@@ -185,8 +200,18 @@ class FlowRecord:
 
         if "R" in flags:
             self.rst_seen = True
+        if self.protocol == "TCP":
+            if "S" in flags and "F" in flags:
+                self.syn_fin_same_packet += 1
+            if "S" in flags and "R" in flags:
+                self.syn_rst_same_packet += 1
+            if not flags:
+                self.null_flag_packets += 1
+            if "S" in flags and "A" in flags:
+                self.syn_ack_seen = True
         self._update_state(flags)
-        self.last_ts = pkt.ts
+        if pkt.ts >= self.last_ts:
+            self.last_ts = pkt.ts
 
     def _update_state(self, flags: str) -> None:
         if self.protocol != "TCP":
@@ -237,5 +262,11 @@ class FlowRecord:
             "bwd_bytes": self.bwd_bytes_wire,
             "state": self.state,
             "termination_reason": self.termination_reason,
+            "syn_fin_same_packet": self.syn_fin_same_packet,
+            "syn_rst_same_packet": self.syn_rst_same_packet,
+            "null_flag_packets": self.null_flag_packets,
+            "syn_ack_seen": self.syn_ack_seen,
+            "src_mac": self.src_mac,
+            "dst_mac": self.dst_mac,
             "iface": self.iface,
         }

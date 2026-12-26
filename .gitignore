@@ -61,6 +61,7 @@ desktop.ini
 
 # Logs
 *.log
+logs/
 
 # Pytest
 .pytest_cache/

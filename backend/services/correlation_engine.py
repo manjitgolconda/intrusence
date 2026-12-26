@@ -62,6 +62,32 @@ RECOMMENDATIONS_BY_CATEGORY: dict[str, list[str]] = {
         "Review the supporting flow features and compare against normal host baselines.",
         "Confirm whether a new legitimate service, backup job, or software update explains the deviation.",
     ],
+    "Possible Scanning Activity": [
+        "Confirm whether the source IP belongs to an authorised vulnerability scanner.",
+        "Inspect firewall logs for denied connections across the contacted destination ports.",
+    ],
+    "Possible Flooding Activity": [
+        "Check upstream link utilization and confirm whether the burst matches a legitimate transfer.",
+        "Evaluate passive rate-limiting alerts on the target host segment.",
+    ],
+    "Repeated Authentication Connections": [
+        "Audit authentication logs (SSH/RDP/SMB/FTP) on the target asset for failed logins.",
+        "Confirm MFA/key-based authentication and lockout thresholds are enabled.",
+    ],
+    "Possible Beaconing Activity": [
+        "Identify the local process making periodic outbound connections.",
+        "Verify whether the destination belongs to an expected update, telemetry, or monitoring service.",
+    ],
+    "Suspicious Outbound Data Transfer": [
+        "Confirm with the asset owner whether a backup, sync, or large upload was initiated.",
+        "Inspect outbound destination reputation and endpoint file-access logs.",
+    ],
+    "Suspicious DNS Activity": [
+        "Inspect DNS query names and record types for potential tunnelling or bulk lookup tools.",
+    ],
+    "Protocol Anomaly": [
+        "Review packet capture headers for malformed flags or non-standard protocol usage.",
+    ],
 }
 
 DEFAULT_RECOMMENDATIONS = [
@@ -91,6 +117,8 @@ def correlate_event(
     Correlate a suspicious TrafficEvent into an Incident + Alert (deduplicated within window).
     Returns (incident, alert). Does nothing for NORMAL_TRAFFIC or UNAVAILABLE.
     """
+    if event.decision in ("BENIGN_ANOMALY", "INSUFFICIENT_DATA", "INVALID_FEATURES", "MODEL_UNAVAILABLE", "INFERENCE_UNAVAILABLE"):
+        return None, None
     if event.prediction not in ("MALICIOUS", "ANOMALY") or (event.risk_score or 0) < alert_threshold:
         return None, None
 
@@ -185,31 +213,45 @@ def correlate_event(
 
     event.incident_id = incident.id
 
-    # Deduplicate / aggregate open Alert tied to this incident
+    # Deduplicate / aggregate open Alert tied to this incident (including ACKNOWLEDGED)
     alert = (
         db.query(Alert)
         .filter(
             Alert.incident_id == incident.id,
-            Alert.status.in_(("NEW", "INVESTIGATING")),
+            Alert.status.in_(("NEW", "ACKNOWLEDGED", "INVESTIGATING")),
         )
         .order_by(Alert.timestamp.desc())
         .first()
     )
 
+    if event.prediction == "MALICIOUS":
+        prob_text = f"attack_prob={(event.highest_attack_probability or event.confidence or 0)*100:.1f}%"
+    else:
+        prob_text = (
+            f"rf_benign={(event.benign_probability or 0)*100:.1f}%, "
+            f"rf_attack={(event.highest_attack_probability or 0)*100:.1f}%"
+        )
+
     desc = (
         f"{event.attack_type or 'Unclassified Anomaly'} [{event.data_source.upper()}] "
         f"from {event.source_ip or 'unknown'} -> {event.destination_ip or 'unknown'} "
-        f"(confidence={(event.confidence or 0)*100:.1f}%, anomaly={event.anomaly_score or 0:.1f}/100, "
+        f"({prob_text}, anomaly={event.anomaly_score or 0:.1f}/100, "
         f"risk={event.risk_score}/100)."
     )
+
+    sev_order = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+    eff_dec = event.enriched_decision or event.decision
 
     if alert is None:
         alert = Alert(
             event_id=event.id,
             incident_id=incident.id,
+            first_seen=now,
             timestamp=now,
             source_ip=event.source_ip,
             destination_ip=event.destination_ip,
+            source_port=event.source_port,
+            destination_port=event.destination_port,
             protocol=event.protocol,
             attack_type=event.attack_type,
             severity=event.severity,
@@ -221,17 +263,48 @@ def correlate_event(
             description=desc,
             status="NEW",
             occurrence_count=1,
+            data_source=event.data_source,
+            original_decision=event.decision,
+            effective_decision=eff_dec,
+            enrichment_status=event.enrichment_status or "NOT_REQUESTED",
         )
         db.add(alert)
         db.flush()
+        alert._notify_action = "ALERT_CREATED"  # type: ignore[attr-defined]
+        alert._previous_severity = None  # type: ignore[attr-defined]
     else:
+        old_sev = (alert.severity or "LOW").upper()
+        new_sev = (event.severity or old_sev).upper()
+        if alert.first_seen is None:
+            alert.first_seen = alert.timestamp
         alert.occurrence_count = int(alert.occurrence_count or 1) + 1
         alert.timestamp = now
+        if alert.source_port is None and event.source_port is not None:
+            alert.source_port = event.source_port
+        if alert.destination_port is None and event.destination_port is not None:
+            alert.destination_port = event.destination_port
+        if not alert.data_source:
+            alert.data_source = event.data_source
+        if eff_dec:
+            alert.effective_decision = eff_dec
+        if event.enrichment_status:
+            alert.enrichment_status = event.enrichment_status
+
         if int(event.risk_score or 0) > int(alert.risk_score or 0):
             alert.risk_score = event.risk_score
-            alert.severity = event.severity
+            alert.severity = new_sev
             alert.risk_components = event.risk_components
             alert.explanation = event.explanation
             alert.description = desc
+            if sev_order.get(new_sev, 1) > sev_order.get(old_sev, 1):
+                alert.previous_severity = old_sev
+                alert._notify_action = "ALERT_ESCALATED"  # type: ignore[attr-defined]
+                alert._previous_severity = old_sev  # type: ignore[attr-defined]
+            else:
+                alert._notify_action = "ALERT_UPDATED"  # type: ignore[attr-defined]
+                alert._previous_severity = old_sev  # type: ignore[attr-defined]
+        else:
+            alert._notify_action = "ALERT_UPDATED"  # type: ignore[attr-defined]
+            alert._previous_severity = old_sev  # type: ignore[attr-defined]
 
     return incident, alert

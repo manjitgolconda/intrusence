@@ -1,0 +1,120 @@
+{
+  "generated_at": "2026-12-24T15:59:58.394Z",
+  "model_version": "v3.0-cicids2017",
+  "production_raw_threshold_kept": 0.0,
+  "recommendation": "KEEP raw_decision_threshold=0.0 in production v3.0-cicids2017. It achieves the highest validation F1 (0.62232) and recall (0.56192); lowering to -0.020 sacrifices -6.67% recall while leaving live drift unresolved. Handle modern benign HTTPS/QUIC/DNS domain shift via ctx-2.0.0 corroboration and future retraining with reviewed benign captures.",
+  "sweep": [
+    {
+      "raw_threshold": 0.0,
+      "val_fpr": 0.04996,
+      "val_precision": 0.69728,
+      "val_recall": 0.56192,
+      "val_f1": 0.62232,
+      "live_anomaly_count": 93,
+      "live_total": 1194,
+      "live_anomaly_rate_pct": 7.79,
+      "rare_class_if_recall": {
+        "PortScan": 0.0014,
+        "Bot": 0.0349,
+        "Web Attack-SQL Injection": 0.0,
+        "Infiltration": 0.5
+      }
+    },
+    {
+      "raw_threshold": -0.005,
+      "val_fpr": 0.04716,
+      "val_precision": 0.70631,
+      "val_recall": 0.55374,
+      "val_f1": 0.62079,
+      "live_anomaly_count": 83,
+      "live_total": 1194,
+      "live_anomaly_rate_pct": 6.95,
+      "rare_class_if_recall": {
+        "PortScan": 0.0011,
+        "Bot": 0.0349,
+        "Web Attack-SQL Injection": 0.0,
+        "Infiltration": 0.5
+      }
+    },
+    {
+      "raw_threshold": -0.01,
+      "val_fpr": 0.04467,
+      "val_precision": 0.71146,
+      "val_recall": 0.53786,
+      "val_f1": 0.6126,
+      "live_anomaly_count": 76,
+      "live_total": 1194,
+      "live_anomaly_rate_pct": 6.37,
+      "rare_class_if_recall": {
+        "PortScan": 0.0008,
+        "Bot": 0.0349,
+        "Web Attack-SQL Injection": 0.0,
+        "Infiltration": 0.5
+      }
+    },
+    {
+      "raw_threshold": -0.02,
+      "val_fpr": 0.03777,
+      "val_precision": 0.72867,
+      "val_recall": 0.49526,
+      "val_f1": 0.58971,
+      "live_anomaly_count": 63,
+      "live_total": 1194,
+      "live_anomaly_rate_pct": 5.28,
+      "rare_class_if_recall": {
+        "PortScan": 0.0006,
+        "Bot": 0.0349,
+        "Web Attack-SQL Injection": 0.0,
+        "Infiltration": 0.5
+      }
+    },
+    {
+      "raw_threshold": -0.03,
+      "val_fpr": 0.03201,
+      "val_precision": 0.74311,
+      "val_recall": 0.45214,
+      "val_f1": 0.56221,
+      "live_anomaly_count": 54,
+      "live_total": 1194,
+      "live_anomaly_rate_pct": 4.52,
+      "rare_class_if_recall": {
+        "PortScan": 0.0003,
+        "Bot": 0.0349,
+        "Web Attack-SQL Injection": 0.0,
+        "Infiltration": 0.5
+      }
+    },
+    {
+      "raw_threshold": -0.04,
+      "val_fpr": 0.02746,
+      "val_precision": 0.75201,
+      "val_recall": 0.40655,
+      "val_f1": 0.52778,
+      "live_anomaly_count": 44,
+      "live_total": 1194,
+      "live_anomaly_rate_pct": 3.69,
+      "rare_class_if_recall": {
+        "PortScan": 0.0003,
+        "Bot": 0.0349,
+        "Web Attack-SQL Injection": 0.0,
+        "Infiltration": 0.5
+      }
+    },
+    {
+      "raw_threshold": -0.05,
+      "val_fpr": 0.02205,
+      "val_precision": 0.78576,
+      "val_recall": 0.39485,
+      "val_f1": 0.52559,
+      "live_anomaly_count": 36,
+      "live_total": 1194,
+      "live_anomaly_rate_pct": 3.02,
+      "rare_class_if_recall": {
+        "PortScan": 0.0003,
+        "Bot": 0.0349,
+        "Web Attack-SQL Injection": 0.0,
+        "Infiltration": 0.5
+      }
+    }
+  ]
+}

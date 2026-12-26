@@ -1,5 +1,6 @@
 """
-Reports Router — downloadable PDF, CSV, and JSON security reports + report history.
+Reports Router — intelligent narrative preview + downloadable PDF, CSV, and JSON
+security reports + report history.
 """
 
 import csv
@@ -9,6 +10,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.orm import Session
 
+from backend.config.branding import HTTP_POWERED_BY_HEADER, PLATFORM_NAME
 from backend.db.session import get_db
 from backend.db.models import TrafficEvent, Alert, Report, User
 from backend.services.report_service import (
@@ -17,6 +19,7 @@ from backend.services.report_service import (
     render_report_json,
     render_report_pdf,
 )
+from backend.utils.datetime_utils import DEFAULT_DISPLAY_TIMEZONE, serialize_utc
 from backend.utils.security import get_current_user
 
 router = APIRouter(prefix="/api/reports", tags=["Reports"])
@@ -48,7 +51,7 @@ def export_events_csv(
     ])
     for e in events:
         writer.writerow([
-            e.id, e.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+            e.id, serialize_utc(e.timestamp, include_ms=True),
             e.source_ip, e.destination_ip, e.source_port, e.destination_port,
             e.protocol, e.packet_count, e.byte_count,
             e.prediction, e.decision or "", e.attack_type or "",
@@ -63,7 +66,11 @@ def export_events_csv(
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename={filename}"},
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            "X-Intrusence-Platform": PLATFORM_NAME,
+            "X-Intrusence-Powered-By": HTTP_POWERED_BY_HEADER,
+        },
     )
 
 
@@ -86,7 +93,7 @@ def export_alerts_csv(
     for a in alerts:
         writer.writerow([
             a.id, a.event_id, a.incident_id or "",
-            a.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+            serialize_utc(a.timestamp, include_ms=True),
             a.source_ip, a.destination_ip,
             a.attack_type or "", a.severity, a.confidence, a.anomaly_score, a.risk_score,
             a.status, (a.description or "").replace("\n", " "), a.occurrence_count,
@@ -99,7 +106,38 @@ def export_alerts_csv(
     return StreamingResponse(
         iter([output.getvalue()]),
         media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename={filename}"},
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            "X-Intrusence-Platform": PLATFORM_NAME,
+            "X-Intrusence-Powered-By": HTTP_POWERED_BY_HEADER,
+        },
+    )
+
+
+@router.get("/preview")
+def preview_report(
+    db: Session = Depends(get_db),
+    _=Depends(get_current_user),
+    report_type: str = Query(default="daily_summary"),
+    report_style: str = Query(default="detailed", pattern="^(executive|detailed|technical)$"),
+    data_source: str = Query(default="all"),
+    session_id: str = Query(default="all"),
+    time_range: str | None = Query(default=None),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    tz: str = Query(default=DEFAULT_DISPLAY_TIMEZONE),
+):
+    """Return a validated JSON preview of the intelligent security report without logging a download."""
+    return build_report_data(
+        db=db,
+        report_type=report_type,
+        data_source=data_source,
+        tz_name=tz,
+        report_style=report_style,
+        session_id=session_id,
+        time_range=time_range,
+        start_date=start_date,
+        end_date=end_date,
     )
 
 
@@ -108,16 +146,32 @@ def generate_report(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
     report_type: str = Query(default="daily_summary"),
+    report_style: str = Query(default="detailed", pattern="^(executive|detailed|technical)$"),
     format: str = Query(default="pdf", pattern="^(pdf|csv|json)$"),
     data_source: str = Query(default="all"),
+    session_id: str = Query(default="all"),
+    time_range: str | None = Query(default=None),
+    start_date: str | None = Query(default=None),
+    end_date: str | None = Query(default=None),
+    tz: str = Query(default=DEFAULT_DISPLAY_TIMEZONE),
 ):
-    """Generate and download a PDF, CSV, or JSON security report."""
-    data = build_report_data(db, report_type=report_type, data_source=data_source)
+    """Generate and download a PDF, CSV, or JSON intelligent security report."""
+    data = build_report_data(
+        db=db,
+        report_type=report_type,
+        data_source=data_source,
+        tz_name=tz,
+        report_style=report_style,
+        session_id=session_id,
+        time_range=time_range,
+        start_date=start_date,
+        end_date=end_date,
+    )
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-    filename = f"intrusence_{report_type}_{ts}.{format}"
+    filename = f"intrusence_{report_type}_{report_style}_{ts}.{format}"
 
     if format == "pdf":
-        body = render_report_pdf(data)
+        body = render_report_pdf(data, tz_name=tz)
         media = "application/pdf"
     elif format == "json":
         body = render_report_json(data)
@@ -126,12 +180,31 @@ def generate_report(
         body = render_report_csv(data)
         media = "text/csv"
 
-    db.add(Report(format=format, report_type=report_type, generated_by=current_user.username))
+    p_start = None
+    p_end = None
+    try:
+        p_start = datetime.fromisoformat(str(data["period_start"]).replace("Z", "+00:00"))
+        p_end = datetime.fromisoformat(str(data["period_end"]).replace("Z", "+00:00"))
+    except ValueError:
+        pass
+
+    db.add(Report(
+        format=format,
+        report_type=f"{report_type} ({report_style})",
+        period_start=p_start,
+        period_end=p_end,
+        generated_by=current_user.username,
+    ))
     db.commit()
     return Response(
         content=body,
         media_type=media,
-        headers={"Content-Disposition": f"attachment; filename={filename}"},
+        headers={
+            "Content-Disposition": f"attachment; filename={filename}",
+            "X-Intrusence-Report-Id": str(data.get("report_id", "")),
+            "X-Intrusence-Platform": PLATFORM_NAME,
+            "X-Intrusence-Powered-By": HTTP_POWERED_BY_HEADER,
+        },
     )
 
 
@@ -145,7 +218,7 @@ def report_history(
     return [
         {
             "id": r.id,
-            "generated_at": r.generated_at.strftime("%Y-%m-%d %H:%M:%S"),
+            "generated_at": serialize_utc(r.generated_at, include_ms=True),
             "format": r.format,
             "report_type": r.report_type or "csv_export",
             "generated_by": r.generated_by,

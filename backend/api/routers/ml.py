@@ -13,6 +13,7 @@ import os
 from backend.db import session as db_session
 from backend.db.session import get_db
 from backend.db.models import MLModel, NetworkFlow, TrafficEvent, User
+from backend.utils.datetime_utils import serialize_utc
 from backend.utils.security import get_current_user, record_audit_log, require_admin, require_analyst_or_admin
 
 router = APIRouter(prefix="/api/ml", tags=["Machine Learning"])
@@ -77,7 +78,7 @@ def get_ml_status(db: Session = Depends(get_db), _=Depends(get_current_user)):
                 "f1_score": m.f1_score,
                 "precision": m.precision,
                 "recall": m.recall,
-                "trained_at": m.trained_at.isoformat() if m.trained_at else None,
+                "trained_at": serialize_utc(m.trained_at),
                 "is_active": m.is_active,
             }
             for m in db_models

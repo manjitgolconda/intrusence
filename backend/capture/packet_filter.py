@@ -14,7 +14,7 @@ Responsibilities:
 from __future__ import annotations
 
 import ipaddress
-from collections import deque
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -23,7 +23,7 @@ from backend.flows.flow_record import PacketMeta
 
 @dataclass
 class FilterConfig:
-    protocols: set[str] = field(default_factory=lambda: {"TCP", "UDP", "ICMP", "ICMPv6"})
+    protocols: set[str] = field(default_factory=lambda: {"TCP", "UDP", "ICMP", "ICMPV6"})
     directions: set[str] = field(default_factory=lambda: {"inbound", "outbound", "internal", "external"})
     exclude_loopback_service_ports: set[int] = field(default_factory=lambda: {8000, 5173})
     exclude_ips: set[str] = field(default_factory=set)
@@ -50,8 +50,11 @@ def _is_private(ip_str: str) -> bool:
 class PacketFilter:
     def __init__(self, config: FilterConfig | None = None, local_ips: set[str] | None = None) -> None:
         self.cfg = config or FilterConfig()
+        # Normalize case so ICMPv6 / ICMPV6 always match
+        self.cfg.protocols = {p.upper() for p in self.cfg.protocols}
         self.local_ips = set(local_ips or ())
-        self._recent_sigs: deque[tuple[float, tuple]] = deque(maxlen=2048)
+        self._recent_sigs: "OrderedDict[tuple, float]" = OrderedDict()
+        self._max_recent_sigs: int = 4096
         self.stats = {
             "captured": 0,
             "processed": 0,
@@ -100,14 +103,27 @@ class PacketFilter:
     def _is_duplicate(self, pkt: PacketMeta) -> bool:
         if self.cfg.dedup_window_s <= 0:
             return False
-        sig = (pkt.src_ip, pkt.dst_ip, pkt.src_port, pkt.dst_port, pkt.proto_num, pkt.length, pkt.flags)
-        cutoff = pkt.ts - self.cfg.dedup_window_s
-        while self._recent_sigs and self._recent_sigs[0][0] < cutoff:
-            self._recent_sigs.popleft()
-        for ts, old_sig in self._recent_sigs:
-            if old_sig == sig and abs(pkt.ts - ts) <= self.cfg.dedup_window_s:
-                return True
-        self._recent_sigs.append((pkt.ts, sig))
+        # Include ip_id and tcp_seq so legitimate high-speed TCP burst packets
+        # (same 5-tuple + length + ACK flag within 500 us on 1 Gbps Ethernet)
+        # are NOT falsely dropped as capture duplicates.
+        sig = (
+            pkt.src_ip,
+            pkt.dst_ip,
+            pkt.src_port,
+            pkt.dst_port,
+            pkt.proto_num,
+            pkt.length,
+            pkt.flags,
+            pkt.ip_id,
+            pkt.tcp_seq,
+        )
+        prev_ts = self._recent_sigs.get(sig)
+        if prev_ts is not None and abs(pkt.ts - prev_ts) <= self.cfg.dedup_window_s:
+            return True
+        self._recent_sigs[sig] = pkt.ts
+        self._recent_sigs.move_to_end(sig)
+        while len(self._recent_sigs) > self._max_recent_sigs:
+            self._recent_sigs.popitem(last=False)
         return False
 
     def evaluate(self, pkt: PacketMeta | None) -> tuple[bool, str]:

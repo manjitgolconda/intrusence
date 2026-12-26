@@ -10,7 +10,7 @@ import csv
 import json
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 
 from backend.utils.security import get_current_user
@@ -63,14 +63,29 @@ def get_research_summary(_=Depends(get_current_user)):
     return {"available": True, "graphs": graphs, **data}
 
 
+_GRAPH_MEDIA_TYPES = {
+    "png": "image/png",
+    "svg": "image/svg+xml",
+    "pdf": "application/pdf",
+}
+
+
 @router.get("/research/graph/{name}")
-def get_research_graph(name: str, _=Depends(get_current_user)):
-    """Serve a generated research PNG chart safely (strict filename allowlist)."""
+def get_research_graph(
+    name: str,
+    format: str = Query(default="png", pattern="^(png|svg|pdf)$"),
+    _=Depends(get_current_user),
+):
+    """Serve a generated research chart safely in PNG, SVG, or PDF format."""
     # Strict path traversal protection
     safe_name = Path(name).name
     if safe_name != name or ".." in name or "/" in name or "\\" in name:
         raise HTTPException(status_code=400, detail="Invalid graph name.")
-    fp = (GRAPHS_DIR / f"{safe_name}.png").resolve()
+    fp = (GRAPHS_DIR / f"{safe_name}.{format}").resolve()
     if not str(fp).startswith(str(GRAPHS_DIR.resolve())) or not fp.exists():
         raise HTTPException(status_code=404, detail="Graph not found.")
-    return FileResponse(str(fp), media_type="image/png")
+    return FileResponse(
+        str(fp),
+        media_type=_GRAPH_MEDIA_TYPES[format],
+        filename=f"{safe_name}.{format}",
+    )

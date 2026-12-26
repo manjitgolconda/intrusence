@@ -1,0 +1,36 @@
+feature_id,section,route,description,status,evidence
+F-01,Auth,/login,Unauthenticated redirect to /login and invalid-credential error banner,PASS,chrome_e2e_results_final.json: unauth_redirected_to_login=true; invalid_login_shows_error=true; 01_login.png
+F-02,Auth,/dashboard,JWT session persistence across page reload,PASS,chrome_e2e_results_final.json: session_restored_dashboard=true; session_survives_reload=true
+F-03,Dashboard,/dashboard,Security Command Center KPIs, timeline, risk weights, priority alerts,PASS,chrome_e2e_results_final.json (1642 chars); resp_final_768x1024.png (79 flows, 2 unusual, 501 open alerts = 488 NEW + 13 INVESTIGATING)
+F-04,Network Monitor,/network-monitor/capture,Capture Setup, 3 modes, Npcap readiness, 8 NIC cards, Wi-Fi selection,PASS,final_03_capture_setup.png (2276 chars, Wi-Fi Selected, 192.168.0.138, Npcap detected)
+F-05,Network Monitor,/network-monitor/live-traffic,Live Traffic metadata stream (privacy-preserving, no payloads),PASS,check_two_routes.py & final_live_traffic.png (1158 chars, Backend Online, overflow_x=false; transient 0-char during parallel build CPU spike in batch run)
+F-06,Network Monitor,/network-monitor/flows,Bidirectional Network Flows table and filters,PASS,chrome_e2e_results_final.json (989 chars, error_boundary=false, overflow_x=false)
+F-07,Network Monitor,/network-monitor/investigation,Flow Investigation step-by-step inspector,PASS,chrome_e2e_results_final.json (11057 chars, error_boundary=false, overflow_x=false)
+F-08,Network Monitor,/network-monitor/map,Passive Network Map topology view,PASS,chrome_e2e_results_final.json (1176 chars, error_boundary=false); after_04_network_map.png
+F-09,Network Monitor,/network-monitor/assets,Adaptive Asset Behaviour Intelligence Engine (53 profiles, 45 baselines),FIXED_AND_RETESTED,after_05_assets_behaviour.png (7895 chars; FilterToolbar horizontal fix DEF-005 verified)
+F-10,Security Center,/security-center/detections,ML + Contextual detections table and drawer,PASS,chrome_e2e_results_final.json (1662 chars, error_boundary=false, overflow_x=false)
+F-11,Security Center,/security-center/alerts,Enhanced Alert Management Center (8 KPIs, 6 tabs, filter persistence),FIXED_AND_RETESTED,after_06_alerts_center.png; chrome_e2e_results_final.json (filter_persisted_reload=true; DEF-005 fixed)
+F-12,Security Center,/security-center/alerts (drawer),Global AlertInvestigationDrawer overlay & close control,FIXED_AND_RETESTED,after_07_alert_drawer.png; chrome_e2e_results_final.json (investigation_drawer_opened=true; DEF-003 & DEF-009 fixed)
+F-13,Security Center,/security-center/incidents,Correlated Security Incidents list (456 incidents),PASS,chrome_e2e_results_final.json (1040 chars, error_boundary=false, overflow_x=false)
+F-14,Security Center,/security-center/history,Searchable Event History (13,789 events),PASS,chrome_e2e_results_final.json (2512 chars, error_boundary=false, overflow_x=false)
+F-15,Security Center,/security-center/intelligence,Threat Intelligence Center (6/6 providers + Suricata/Zeek status),FIXED_AND_RETESTED,after_08_threat_intelligence.png & backend_audit_report.json (DEF-004 timeout/allSettled & DEF-006 breadcrumb fixed)
+F-16,Analytics & Reports,/analytics-reports/risk,Risk Analytics (All-Traffic Classification & Observed Threat Distribution),PASS,after_09_analytics_risk.png (2444 chars; 79 eligible flows, 74 normal/benign, 2 detections, 0 double-count)
+F-17,Analytics & Reports,/analytics-reports/traffic,Traffic Analytics breakdowns,PASS,chrome_e2e_results_final.json (1407 chars, error_boundary=false, overflow_x=false)
+F-18,Analytics & Reports,/analytics-reports/reports,Report Generator (5 types x JSON/CSV/PDF + Narrative Preview + History),PASS,after_10_reports.png (4292 chars); backend_audit_report.json (15/15 200 OK, 9/9 validation PASS, watermarks & credit)
+F-19,AI & Research,/ai-research/overview,Model Overview (v3.0-cicids2017, schema 3.0.0, 65 features),PASS,chrome_e2e_results_final.json (1432 chars, error_boundary=false, overflow_x=false)
+F-20,AI & Research,/ai-research/evaluation,Model Evaluation metrics,PASS,chrome_e2e_results_final.json (1385 chars, error_boundary=false, overflow_x=false)
+F-21,AI & Research,/ai-research/datasets,Dataset inventory & compatibility report (runtime-preserved),PASS,chrome_e2e_results_final.json (12114 chars, error_boundary=false, overflow_x=false)
+F-22,AI & Research,/ai-research/research,Research Gallery (20/20 publication charts, zero broken images),PASS,after_11_research_gallery.png; chrome_e2e_results_final.json (total=2 visible imgs, broken=0)
+F-23,AI & Research,/ai-research/management,Model Management registry & live compatibility,PASS,chrome_e2e_results_final.json (847 chars, error_boundary=false, overflow_x=false)
+F-24,System,/system/health,System Health & 7-point Deployment Readiness,PASS,chrome_e2e_results_final.json (635 chars); backend_audit_report.json (ready=true)
+F-25,System,/system/audit-logs,Audit Logs viewer & expandable JSON details,FIXED_AND_RETESTED,chrome_e2e_results_final.json (7867 chars; DEF-010 React Fragment key warning fixed)
+F-26,System,/system/settings,Settings & Notification Preferences + local Preview popups,PASS,after_12_notifications_popups.png; chrome_e2e_results_final.json (2924 chars)
+F-27,Global Notifications,Layout-level overlay,MEDIUM/HIGH/CRITICAL right-side popups + cross-route persistence + Bell Center Drawer,FIXED_AND_RETESTED,after_12_notifications_popups.png; after_13_notification_center.png (all 5 checks true; DEF-003 & DEF-009 fixed)
+F-28,Branding,All routes & PDFs,Official logo, single-line IST clock, footer DeveloperWatermark,FIXED_AND_RETESTED,01_login.png, after_09_analytics_risk.png, final_03_capture_setup.png (DEF-007 & DEF-008 fixed)
+F-29,Responsive,6 viewports x 3 routes,1920x1080, 1536x864, 1366x768, 1024x768, 768x1024, 390x844 horizontal overflow & header check,FIXED_AND_RETESTED,chrome_e2e_results_final.json (0/18 overflow issues); resp_final_390x844.png & resp_final_768x1024.png
+F-30,Real-Time WS,/ws/{channel},WebSocket open/close/reconnect across route transitions,PASS,chrome_e2e_results_final.json (223 WS events observed; zero JS page errors)
+F-31,Security/HTTP,All /api/* routes,Defensive headers (nosniff, DENY, Referrer-Policy, Permissions-Policy, no-store),FIXED_AND_RETESTED,curl.exe -sI http://127.0.0.1:8000/api/health (DEF-002 verified live)
+F-32,Security/Auth,11 protected endpoints,Unauthenticated access rejected with HTTP 401; SQLi/XSS/traversal blocked,PASS,backend_audit_report.json (11/11 401; traversal 404/400; SQLi/XSS 0 rows; leaked_secrets=[])
+F-33,External Tooling,Antigravity browser subagent,Native Chrome DevToolsActivePort attachment,BLOCKED,DevToolsActivePort missing in Chrome User Data; mitigated via Playwright driving installed Google Chrome
+F-34,Extended Soaks,Backend capture,15-minute, 30-minute, and 60-minute continuous live capture soaks,NOT_TESTED,Controlled 5-minute (300s) soak executed in this audit; longer durations not run
+F-35,Live Sensor Scope,WSL2 Ubuntu,Live Windows physical NIC capture inside Suricata/Zeek WSL2 guest,NOT_TESTED,WSL2 eth0 is Hyper-V NAT (172.20.247.146/20); offline PCAP & log tailing verified instead

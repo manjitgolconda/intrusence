@@ -17,6 +17,7 @@ from sqlalchemy import desc, or_
 from sqlalchemy.orm import Session
 
 from backend.db.models import Asset, Incident, NetworkFlow, TrafficEvent
+from backend.utils.datetime_utils import serialize_utc
 
 TOPOLOGY_DISCLAIMER = (
     "Passively observed authorised network metadata only. "
@@ -152,7 +153,7 @@ def build_topology(
             "total_bytes": ed["total_bytes"],
             "incident_count": len(ed["incident_ids"]),
             "max_risk_score": ed["max_risk_score"],
-            "last_seen": ed["last_seen"].strftime("%Y-%m-%d %H:%M:%S") if ed["last_seen"] else None,
+            "last_seen": serialize_utc(ed["last_seen"], include_ms=True),
         })
 
     nodes_out = []
@@ -238,7 +239,7 @@ def get_asset_communication_history(db: Session, ip: str, limit: int = 50) -> di
                 "severity": i.severity,
                 "status": i.status,
                 "highest_risk_score": i.highest_risk_score,
-                "last_seen": i.last_seen.strftime("%Y-%m-%d %H:%M:%S") if i.last_seen else None,
+                "last_seen": serialize_utc(i.last_seen, include_ms=True),
             }
             for i in incidents
         ],

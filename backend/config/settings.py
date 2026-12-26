@@ -37,6 +37,60 @@ class Settings(BaseSettings):
     # ---- Response ----
     RESPONSE_MODE: str = "dry-run"  # "dry-run" | "enabled"
 
+    # ---- Threat Intelligence (All optional; missing keys never block startup) ----
+    ABUSEIPDB_API_KEY: str = ""
+    VIRUSTOTAL_API_KEY: str = ""
+    GREYNOISE_API_KEY: str = ""
+    GREYNOISE_ENABLED: bool = True
+    GREYNOISE_ALLOW_ANONYMOUS: bool = True
+    GREYNOISE_DAILY_BUDGET: int = 25
+    THREATFOX_API_KEY: str = ""
+    URLHAUS_API_KEY: str = ""
+    TI_ENABLED: bool = True
+    TI_LOCAL_ONLY: bool = False
+    TI_CACHE_TTL_SECONDS: int = 86400
+    TI_NEGATIVE_CACHE_TTL_SECONDS: int = 3600
+    TI_REQUEST_TIMEOUT_S: float = 8.0
+    TI_MAX_QUEUE_SIZE: int = 1024
+    TI_MAX_CONCURRENCY: int = 4
+
+    # ---- Optional Passive Sensors ----
+    SURICATA_EVE_PATH: str = ""
+    ZEEK_LOG_DIR: str = ""
+    ZEEK_WSL_DISTRO: str = ""
+    ZEEK_BIN_PATH: str = "/opt/zeek/bin/zeek"
+    ZEEK_MODE: str = "auto"  # auto | offline_pcap | log_tailing | live_wsl
+    ZEEK_INTERFACE: str = "eth0"
+
+    @field_validator(
+        "ZEEK_LOG_DIR",
+        "ZEEK_WSL_DISTRO",
+        "ZEEK_BIN_PATH",
+        "ZEEK_MODE",
+        "ZEEK_INTERFACE",
+        "SURICATA_EVE_PATH",
+        mode="before",
+    )
+    @classmethod
+    def strip_sensor_whitespace(cls, v):
+        if v is None:
+            return ""
+        return str(v).strip()
+
+    @field_validator(
+        "ABUSEIPDB_API_KEY",
+        "VIRUSTOTAL_API_KEY",
+        "GREYNOISE_API_KEY",
+        "THREATFOX_API_KEY",
+        "URLHAUS_API_KEY",
+        mode="before",
+    )
+    @classmethod
+    def strip_api_key_whitespace(cls, v):
+        if v is None:
+            return ""
+        return str(v).strip()
+
     @field_validator("SECRET_KEY")
     @classmethod
     def secret_key_must_be_set(cls, v: str) -> str:

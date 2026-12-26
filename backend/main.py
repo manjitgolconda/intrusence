@@ -37,6 +37,9 @@ from backend.api.routers.monitoring import router as monitoring_router
 from backend.api.routers.incidents import router as incidents_router
 from backend.api.routers.topology import router as topology_router
 from backend.api.routers.research import router as research_router
+from backend.api.routers.intelligence import router as intelligence_router
+from backend.api.routers.behaviour import router as behaviour_router
+from backend.api.routers.notifications import router as notifications_router
 from backend.api.routers.ws import router as ws_router
 from backend.websocket.connection_manager import ws_manager
 
@@ -88,10 +91,44 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"ML model loading skipped: {e}")
 
+    # Start non-blocking background Threat Intelligence enrichment worker
+    try:
+        from backend.services.threat_intelligence.enrichment_worker import enrichment_worker
+        from backend.services.threat_intelligence.intelligence_manager import intelligence_manager
+        from backend.db import session as db_session
+        if db_session.SessionLocal is not None:
+            _db = db_session.SessionLocal()
+            try:
+                intelligence_manager.sync_provider_rows(_db)
+            finally:
+                _db.close()
+        enrichment_worker.start()
+    except Exception as e:
+        logger.warning(f"TI enrichment worker startup skipped: {e}")
+
+    # Optionally start bounded sensor tailer ONLY when EVE JSON / Zeek log paths are configured
+    try:
+        from backend.services.sensors.sensor_worker import sensor_worker
+        settings = get_settings()
+        if settings.SURICATA_EVE_PATH or settings.ZEEK_LOG_DIR:
+            sensor_worker.start()
+    except Exception as e:
+        logger.warning(f"Optional sensor worker startup skipped: {e}")
+
     logger.info("Intrusence backend started successfully.")
 
     yield  # App runs here
 
+    try:
+        from backend.services.sensors.sensor_worker import sensor_worker
+        sensor_worker.stop()
+    except Exception:
+        pass
+    try:
+        from backend.services.threat_intelligence.enrichment_worker import enrichment_worker
+        enrichment_worker.stop()
+    except Exception:
+        pass
     try:
         from backend.capture.capture_manager import capture_manager
         capture_manager.stop()
@@ -125,6 +162,19 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """Apply baseline defensive HTTP security headers without breaking CORS/UI."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 # ---- Routes ----
 app.include_router(auth_router)
 app.include_router(dashboard_router)
@@ -138,6 +188,9 @@ app.include_router(monitoring_router)
 app.include_router(incidents_router)
 app.include_router(topology_router)
 app.include_router(research_router)
+app.include_router(intelligence_router)
+app.include_router(behaviour_router)
+app.include_router(notifications_router)
 app.include_router(ws_router)
 
 

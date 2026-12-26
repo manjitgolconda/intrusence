@@ -1,0 +1,13 @@
+# Intrusence Authorized Offline Lab Validation Ruleset
+# Strictly for deterministic local PCAP testing alongside Emerging Threats Open.
+# SID range: 9900001 - 9900010 (local/private SID space).
+
+alert http any any -> any any (msg:"INTRUSENCE LAB HTTP Test Probe Signature"; flow:established,to_server; http.uri; content:"/intrusence-lab-test-exploit"; nocase; classtype:web-application-attack; sid:9900001; rev:1; metadata:source intrusence_lab, severity high;)
+
+alert tcp any any -> any 22 (msg:"INTRUSENCE LAB Repeated SSH Connection Attempt"; flags:S; flow:to_server; threshold:type both, track by_src, count 3, seconds 10; classtype:attempted-recon; sid:9900002; rev:1; metadata:source intrusence_lab, severity medium;)
+
+alert tcp any any -> any any (msg:"INTRUSENCE LAB TCP SYN Probe Signature"; flags:S; threshold:type both, track by_src, count 5, seconds 10; classtype:attempted-recon; sid:9900003; rev:1; metadata:source intrusence_lab, severity medium;)
+
+alert dns any any -> any 53 (msg:"INTRUSENCE LAB Suspicious DNS Test Query"; dns.query; content:"c2-test.intrusence.invalid"; nocase; classtype:trojan-activity; sid:9900004; rev:1; metadata:source intrusence_lab, severity high;)
+
+alert tcp any any -> any any (msg:"INTRUSENCE LAB Invalid SYN+FIN TCP Flags"; flags:SF; classtype:misc-attack; sid:9900005; rev:1; metadata:source intrusence_lab, severity high;)

@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import Any
 
+RISK_FORMULA_VERSION = "v2.2-evidence-calibrated"
+
 DEFAULT_WEIGHTS: dict[str, float] = {
     "attack_severity": 0.30,
     "model_confidence": 0.25,
@@ -71,6 +73,10 @@ def calculate_risk_score(
     weights: dict[str, float] | None = None,
     decision: str | None = None,
     bands: list[dict[str, Any]] | None = None,
+    evidence_strength: str | None = None,
+    benign_probability: float | None = None,
+    summed_attack_probability: float | None = None,
+    behaviour_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Calculate dynamic Project Risk Score (0-100) and individual contributions.
@@ -95,16 +101,59 @@ def calculate_risk_score(
             "asset_criticality": round(0.05 * norm_criticality, 2),
         }
         risk_score = min(20.0, sum(contributions.values()))
-    elif decision == "UNCLASSIFIED_ANOMALY":
-        # Dedicated handling for Stage 1 anomaly with benign Stage 2 classification
+    elif decision == "BENIGN_ANOMALY":
+        # Independently corroborated benign anomaly (e.g., baseline/mDNS/HTTPS RST shift)
         contributions = {
             "attack_severity": 0.0,
             "model_confidence": 0.0,
-            "anomaly_score": round(0.55 * norm_anomaly, 2),
-            "attack_frequency": round(0.25 * norm_frequency, 2),
-            "asset_criticality": round(0.20 * norm_criticality, 2),
+            "anomaly_score": round(0.18 * norm_anomaly, 2),
+            "attack_frequency": 0.0,
+            "asset_criticality": round(0.06 * norm_criticality, 2),
         }
-        risk_score = sum(contributions.values())
+        risk_score = min(24.0, sum(contributions.values()))
+    elif decision in ("INSUFFICIENT_DATA", "INVALID_FEATURES", "MODEL_UNAVAILABLE"):
+        contributions = {
+            "attack_severity": 0.0,
+            "model_confidence": 0.0,
+            "anomaly_score": 0.0,
+            "attack_frequency": 0.0,
+            "asset_criticality": round(0.05 * norm_criticality, 2),
+        }
+        risk_score = min(20.0, sum(contributions.values()))
+    elif decision in ("UNCLASSIFIED_ANOMALY", "SUSPICIOUS_BEHAVIOUR"):
+        # Evidence-calibrated scoring for Stage 1 anomaly / contextual behaviour without
+        # accepted RF attack prediction. Anomaly score alone is NEVER treated as attack
+        # probability; benign predictions with weak/moderate evidence stay <= MEDIUM.
+        ev_str = (evidence_strength or "").upper()
+        anom_c = round(w["anomaly_score"] * norm_anomaly, 2)
+        freq_c = round(w["attack_frequency"] * norm_frequency, 2)
+        crit_c = round(w["asset_criticality"] * norm_criticality, 2)
+        if decision == "SUSPICIOUS_BEHAVIOUR" and ev_str == "STRONG":
+            evidence_bonus = 30.0
+        elif decision == "SUSPICIOUS_BEHAVIOUR" and ev_str == "MODERATE":
+            evidence_bonus = 15.0
+        else:
+            evidence_bonus = 0.0
+
+        contributions = {
+            "attack_severity": 0.0,
+            "model_confidence": 0.0,
+            "anomaly_score": anom_c,
+            "attack_frequency": freq_c,
+            "asset_criticality": crit_c,
+            "evidence_bonus": evidence_bonus,
+        }
+        risk_score = anom_c + freq_c + crit_c + evidence_bonus
+
+        strong_benign = (
+            benign_probability is not None
+            and benign_probability >= 0.95
+            and (summed_attack_probability is None or summed_attack_probability < 0.05)
+        )
+        if decision == "UNCLASSIFIED_ANOMALY" or ev_str in ("", "LOW", "WEAK", "INSUFFICIENT"):
+            risk_score = min(risk_score, 39.0 if strong_benign else 49.0)
+        elif ev_str == "MODERATE" and strong_benign:
+            risk_score = min(risk_score, 49.0)
     else:
         contributions = {
             "attack_severity": round(w["attack_severity"] * norm_severity, 2),
@@ -117,6 +166,18 @@ def calculate_risk_score(
 
     risk_score = round(max(0.0, min(risk_score, 100.0)), 2)
 
+    # Behaviour profile metadata is recorded for contextual traceability WITHOUT
+    # double-counting the anomaly factor or altering the 5-factor formula weights.
+    bc_out: dict[str, Any] | None = None
+    if behaviour_context:
+        bc_out = {
+            "baseline_status": behaviour_context.get("baseline_status", "INSUFFICIENT_HISTORY"),
+            "deviation_count": int(behaviour_context.get("deviation_count") or 0),
+            "max_deviation_magnitude": round(float(behaviour_context.get("max_deviation_magnitude") or 0.0), 3),
+            "conflicting_behaviour": bool(behaviour_context.get("conflicting_behaviour")),
+            "double_count_guarded": True,
+        }
+
     return {
         "risk_score": risk_score,
         "severity": get_severity_band(risk_score, bands=bands),
@@ -128,4 +189,6 @@ def calculate_risk_score(
             "asset_criticality": round(norm_criticality, 2),
         },
         "contributions": contributions,
+        "behaviour_context": bc_out,
+        "formula_version": RISK_FORMULA_VERSION,
     }

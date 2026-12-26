@@ -15,6 +15,7 @@ from backend.capture.capture_manager import capture_manager
 from backend.config.settings import get_settings
 from backend.db.models import NetworkFlow, SystemHealthSnapshot, TrafficEvent, TrafficStatistic
 from backend.ml.model_manager import model_manager
+from backend.utils.datetime_utils import serialize_utc, utc_now
 from backend.websocket.connection_manager import ws_manager
 
 
@@ -41,7 +42,7 @@ def collect_system_health(db: Session | None = None, persist: bool = False) -> d
     db_mb = get_db_size_mb()
 
     snap = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": serialize_utc(utc_now(), include_ms=True),
         "cpu_percent": round(cpu, 1),
         "ram_percent": round(vm.percent, 1),
         "ram_used_mb": round(vm.used / (1024 * 1024), 1),

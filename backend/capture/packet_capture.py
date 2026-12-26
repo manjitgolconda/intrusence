@@ -15,8 +15,9 @@ import threading
 import time
 from typing import Any
 
-from backend.capture.packet_parser import parse_scapy_packet
+from backend.capture.packet_parser import parse_scapy_packet_detailed
 from backend.flows.flow_record import PacketMeta
+from backend.utils.datetime_utils import from_unix_timestamp, serialize_utc
 
 logger = logging.getLogger("ainids.capture.worker")
 
@@ -26,13 +27,17 @@ class PacketCaptureWorker:
         self._lock = threading.Lock()
         self._sniffer: Any = None
         self._iface: str = ""
-        self._state: str = "STOPPED"  # STOPPED | RUNNING | PAUSED | ERROR
+        self._state: str = "STOPPED"  # STOPPED | STARTING | RUNNING | PAUSED | STOPPING | ERROR
         self._error: str | None = None
         self._started_at: float | None = None
+        self._last_packet_at: float | None = None
         self._packet_queue: queue.Queue[PacketMeta | None] = queue.Queue(maxsize=max_queue_size)
         self.dropped_packets: int = 0
         self.raw_captured: int = 0
-        self.parse_errors: int = 0
+        self.non_ip_skipped: int = 0
+        self.malformed_packets: int = 0
+        self.enqueued_packets: int = 0
+        self.parse_errors: int = 0  # backward-compatible alias = non_ip_skipped + malformed_packets
 
     @property
     def state(self) -> str:
@@ -57,20 +62,27 @@ class PacketCaptureWorker:
         if self._state != "RUNNING":
             return
         self.raw_captured += 1
-        meta = parse_scapy_packet(pkt, iface=self._iface)
+        meta, reason = parse_scapy_packet_detailed(pkt, iface=self._iface)
         if meta is None:
-            self.parse_errors += 1
+            if reason in ("arp", "non_ip", "unsupported_l4"):
+                self.non_ip_skipped += 1
+            else:
+                self.malformed_packets += 1
+            self.parse_errors = self.non_ip_skipped + self.malformed_packets
             return
+        self._last_packet_at = meta.ts
         try:
             self._packet_queue.put_nowait(meta)
+            self.enqueued_packets += 1
         except queue.Full:
             self.dropped_packets += 1
 
     def start(self, iface: str, bpf_filter: str | None = None) -> dict[str, Any]:
         with self._lock:
-            if self._state in ("RUNNING", "PAUSED") and self._sniffer is not None:
+            if self._state in ("STARTING", "RUNNING", "PAUSED") and self._sniffer is not None:
                 return {"success": False, "message": f"Capture already active on {self._iface}"}
 
+            self._state = "STARTING"
             try:
                 from scapy.all import AsyncSniffer
             except Exception as exc:
@@ -89,7 +101,11 @@ class PacketCaptureWorker:
             self._error = None
             self.dropped_packets = 0
             self.raw_captured = 0
+            self.non_ip_skipped = 0
+            self.malformed_packets = 0
+            self.enqueued_packets = 0
             self.parse_errors = 0
+            self._last_packet_at = None
 
             kwargs: dict[str, Any] = {
                 "iface": iface,
@@ -100,9 +116,9 @@ class PacketCaptureWorker:
                 kwargs["filter"] = bpf_filter
 
             try:
-                self._state = "RUNNING"
                 self._started_at = time.time()
                 self._sniffer = AsyncSniffer(**kwargs)
+                self._state = "RUNNING"
                 self._sniffer.start()
                 # Brief check that sniffer thread didn't fail immediately (e.g. permission error)
                 time.sleep(0.15)
@@ -144,7 +160,7 @@ class PacketCaptureWorker:
         with self._lock:
             if self._state == "STOPPED" and self._sniffer is None:
                 return {"success": False, "message": "Capture is not running"}
-            self._state = "STOPPED"
+            self._state = "STOPPING"
             sniffer = self._sniffer
             self._sniffer = None
             if sniffer is not None:
@@ -153,15 +169,23 @@ class PacketCaptureWorker:
                         sniffer.stop(join=True)
                 except Exception as exc:
                     logger.warning("Error stopping AsyncSniffer: %s", exc)
+            self._state = "STOPPED"
             logger.info("Packet capture stopped on '%s'", self._iface)
             return {"success": True, "message": "Capture stopped"}
 
     def status(self) -> dict[str, Any]:
+        started_utc = serialize_utc(from_unix_timestamp(self._started_at), include_ms=True) if self._started_at else None
+        last_pkt_utc = serialize_utc(from_unix_timestamp(self._last_packet_at), include_ms=True) if self._last_packet_at else None
         return {
             "state": self._state,
             "interface": self._iface,
             "started_at": self._started_at,
+            "started_at_utc": started_utc,
+            "last_packet_at_utc": last_pkt_utc,
             "raw_captured": self.raw_captured,
+            "non_ip_skipped": self.non_ip_skipped,
+            "malformed_packets": self.malformed_packets,
+            "enqueued_packets": self.enqueued_packets,
             "parse_errors": self.parse_errors,
             "dropped_packets": self.dropped_packets,
             "queue_depth": self.queue_depth,

@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from backend.capture.packet_filter import PacketFilter
-from backend.capture.packet_parser import parse_scapy_packet
+from backend.capture.packet_parser import parse_scapy_packet_detailed
 from backend.db.models import MonitoringSession, NetworkFlow
 from backend.flows.feature_extractor import extract_features
 from backend.flows.flow_manager import FlowConfig, FlowManager
@@ -54,15 +54,23 @@ def analyze_pcap_file(
     completed_flows: list[FlowRecord] = []
 
     raw_count = 0
+    non_ip_skipped = 0
+    malformed_packets = 0
     try:
         with PcapReader(str(pcap_path)) as reader:
             for pkt in reader:
                 raw_count += 1
                 if raw_count > max_packets:
                     break
-                meta = parse_scapy_packet(pkt, iface=pcap_path.name)
+                meta, reason = parse_scapy_packet_detailed(pkt, iface=pcap_path.name)
+                if meta is None:
+                    if reason in ("arp", "non_ip", "unsupported_l4"):
+                        non_ip_skipped += 1
+                    else:
+                        malformed_packets += 1
+                    continue
                 ok, _ = pfilter.evaluate(meta)
-                if not ok or meta is None:
+                if not ok:
                     continue
                 done = fman.process_packet(meta)
                 if done:
@@ -83,6 +91,20 @@ def analyze_pcap_file(
     incidents_touched: set[int] = set()
     alerts_touched: set[int] = set()
     attack_counts: dict[str, int] = {}
+    enrich_candidates: list[tuple[int, int]] = []
+    pending_alert_broadcasts: list[tuple[dict[str, Any], dict[str, Any] | None]] = []
+
+    from backend.services.notification_service import (
+        broadcast_alert_notification,
+        record_alert_notification,
+        serialize_alert,
+        serialize_notification,
+    )
+    from backend.services.threat_intelligence.enrichment_worker import (
+        enrichment_priority,
+        enrichment_worker,
+        is_enrichment_eligible,
+    )
 
     for flow, (_, feats), pred in zip(completed_flows, batch_inputs, predictions):
         flow_end_dt = datetime.fromtimestamp(flow.last_ts, tz=timezone.utc) if flow.last_ts > 0 else datetime.now(timezone.utc)
@@ -114,7 +136,7 @@ def analyze_pcap_file(
             model_version=pred.get("model_version"),
         ))
 
-        _, inc, al = write_event_to_db(
+        ev_obj, inc, al = write_event_to_db(
             db=db,
             result=pred,
             packet_count=flow.total_packets,
@@ -126,6 +148,9 @@ def analyze_pcap_file(
             timestamp=flow_end_dt,
             commit=False,
         )
+        if is_enrichment_eligible(pred.get("decision")) and enrichment_worker.running:
+            ev_obj.enrichment_status = "QUEUED"
+            enrich_candidates.append((ev_obj.id, enrichment_priority(pred.get("decision"))))
         if pred["prediction"] == "MALICIOUS":
             attacks_detected += 1
             atk = pred.get("attack_type") or "Unknown"
@@ -138,6 +163,20 @@ def analyze_pcap_file(
             incidents_touched.add(inc.id)
         if al is not None:
             alerts_touched.add(al.id)
+            n_action = getattr(al, "_notify_action", "ALERT_CREATED")
+            n_prev = getattr(al, "_previous_severity", None)
+            notif = record_alert_notification(
+                db,
+                al,
+                event_type=n_action,
+                previous_severity=n_prev,
+                event=ev_obj,
+                commit=False,
+            )
+            pending_alert_broadcasts.append((
+                serialize_alert(al, ev_obj),
+                serialize_notification(notif) if notif is not None else None,
+            ))
 
     session.packets_observed = pfilter.stats["processed"]
     session.flows_analyzed = len(completed_flows)
@@ -145,17 +184,34 @@ def analyze_pcap_file(
     session.stopped_at = datetime.now(timezone.utc)
     db.commit()
 
+    # Post-commit broadcast so notifications never reference uncommitted PCAP alerts
+    for alert_payload, notif_payload in pending_alert_broadcasts:
+        broadcast_alert_notification(alert_payload, notif_payload)
+
+    enqueued_for_enrichment = 0
+    if enrich_candidates and enrichment_worker.running:
+        for eid, prio in enrich_candidates:
+            try:
+                if enrichment_worker.enqueue(eid, priority=prio):
+                    enqueued_for_enrichment += 1
+            except Exception as exc:
+                logger.warning("Failed to enqueue PCAP event %d for TI enrichment: %s", eid, exc)
+
     elapsed_s = round(time.perf_counter() - t0, 3)
     return {
         "session_id": session.id,
         "filename": pcap_path.name,
         "data_source": "pcap",
         "elapsed_seconds": elapsed_s,
+        "raw_packets": raw_count,
+        "non_ip_skipped": non_ip_skipped,
+        "malformed_packets": malformed_packets,
         "filter_stats": pfilter.get_stats(),
         "flows_reconstructed": len(completed_flows),
         "attacks_detected": attacks_detected,
         "anomalies_detected": anomalies_detected,
         "incidents_created_or_updated": len(incidents_touched),
         "alerts_created_or_updated": len(alerts_touched),
+        "enrichment_queued": enqueued_for_enrichment,
         "attack_distribution": attack_counts,
     }

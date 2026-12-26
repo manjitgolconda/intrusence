@@ -5,14 +5,16 @@ simulated demo data is never mixed into live monitoring statistics.
 """
 
 from typing import Optional
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
+from backend.api.routers.analytics import NON_THREAT_DECISIONS, compute_threat_distribution, resolve_session_id
 from backend.capture.capture_manager import capture_manager
 from backend.db.session import get_db
 from backend.db.models import TrafficEvent, Alert, Incident
 from backend.ml.model_manager import model_manager
+from backend.utils.datetime_utils import DEFAULT_DISPLAY_TIMEZONE, resolve_time_bounds, serialize_utc
 from backend.utils.security import get_current_user
 
 router = APIRouter(prefix="/api/dashboard", tags=["Dashboard"])
@@ -24,17 +26,57 @@ def _apply_source(query, data_source: Optional[str]):
     return query
 
 
+def _apply_filters(
+    query,
+    model_ts_col,
+    data_source: Optional[str],
+    time_range: Optional[str],
+    start_date: Optional[str],
+    end_date: Optional[str],
+    tz: str,
+    db: Optional[Session] = None,
+    session_id: Optional[str] = None,
+):
+    if data_source and data_source.lower() != "all":
+        query = query.filter(TrafficEvent.data_source == data_source.lower())
+    if db is not None and session_id is not None:
+        sid = resolve_session_id(db, session_id)
+        if sid is not None:
+            query = query.filter(TrafficEvent.session_id == sid)
+    try:
+        start_utc, end_utc = resolve_time_bounds(time_range=time_range, start_date=start_date, end_date=end_date, tz_name=tz)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if start_utc is not None:
+        query = query.filter(model_ts_col >= start_utc)
+    if end_utc is not None:
+        query = query.filter(model_ts_col < end_utc)
+    return query
+
+
 @router.get("/stats")
 def get_dashboard_stats(
     db: Session = Depends(get_db),
     _=Depends(get_current_user),
     data_source: Optional[str] = Query(default="all"),
+    session_id: Optional[str] = Query(default="all"),
+    time_range: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    tz: str = Query(default=DEFAULT_DISPLAY_TIMEZONE),
 ):
     """Returns top-level stats for the Overview Dashboard."""
-    base_q = _apply_source(db.query(TrafficEvent), data_source)
+    base_q = _apply_filters(
+        db.query(TrafficEvent), TrafficEvent.timestamp, data_source, time_range, start_date, end_date, tz,
+        db=db, session_id=session_id,
+    )
 
     total_traffic = base_q.count()
-    anomalies = base_q.filter(TrafficEvent.prediction.in_(("MALICIOUS", "ANOMALY"))).count()
+    anomalies = base_q.filter(
+        TrafficEvent.prediction.in_(("MALICIOUS", "ANOMALY")),
+        TrafficEvent.decision.notin_(NON_THREAT_DECISIONS),
+    ).count()
+    benign_anomalies = base_q.filter(TrafficEvent.decision == "BENIGN_ANOMALY").count()
     normal_flows = base_q.filter(TrafficEvent.prediction == "BENIGN").count()
 
     recent_events = (
@@ -83,7 +125,10 @@ def get_dashboard_stats(
     open_incidents = inc_q.count()
 
     feed_events = (
-        base_q.filter(TrafficEvent.prediction.in_(("MALICIOUS", "ANOMALY")))
+        base_q.filter(
+            TrafficEvent.prediction.in_(("MALICIOUS", "ANOMALY")),
+            TrafficEvent.decision.notin_(NON_THREAT_DECISIONS),
+        )
         .order_by(TrafficEvent.timestamp.desc())
         .limit(8)
         .all()
@@ -91,7 +136,7 @@ def get_dashboard_stats(
     recent_feed = [
         {
             "id": e.id,
-            "timestamp": e.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+            "timestamp": serialize_utc(e.timestamp, include_ms=True),
             "source_ip": e.source_ip,
             "destination_ip": e.destination_ip,
             "attack_type": e.attack_type or "Unclassified Anomaly",
@@ -132,8 +177,10 @@ def get_dashboard_stats(
 
     return {
         "dataSource": data_source or "all",
+        "sessionId": resolve_session_id(db, session_id),
         "totalTraffic": total_traffic,
         "normalFlows": normal_flows,
+        "benignAnomalies": benign_anomalies,
         "anomaliesDetected": anomalies,
         "currentRiskScore": avg_risk,
         "activeThreats": active_threats,
@@ -155,10 +202,18 @@ def get_dashboard_trend(
     db: Session = Depends(get_db),
     _=Depends(get_current_user),
     data_source: Optional[str] = Query(default="all"),
+    session_id: Optional[str] = Query(default="all"),
+    time_range: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    tz: str = Query(default=DEFAULT_DISPLAY_TIMEZONE),
 ):
-    """Returns risk/anomaly score trend for the area chart."""
+    """Returns risk/anomaly score trend with canonical ISO 8601 UTC timestamps."""
     events = (
-        _apply_source(db.query(TrafficEvent), data_source)
+        _apply_filters(
+            db.query(TrafficEvent), TrafficEvent.timestamp, data_source, time_range, start_date, end_date, tz,
+            db=db, session_id=session_id,
+        )
         .order_by(TrafficEvent.timestamp.desc())
         .limit(25)
         .all()
@@ -167,8 +222,10 @@ def get_dashboard_trend(
     trend = []
     for e in reversed(events):
         anom = e.anomaly_score if e.anomaly_score is not None else 0.0
+        iso = serialize_utc(e.timestamp, include_ms=True)
         trend.append({
-            "time": e.timestamp.strftime("%H:%M:%S"),
+            "time": iso,
+            "timestamp": iso,
             "score": e.risk_score,
             "anomaly": round(float(anom), 1),
         })
@@ -180,18 +237,23 @@ def get_dashboard_threats(
     db: Session = Depends(get_db),
     _=Depends(get_current_user),
     data_source: Optional[str] = Query(default="all"),
+    session_id: Optional[str] = Query(default="all"),
+    time_range: Optional[str] = Query(default=None),
+    start_date: Optional[str] = Query(default=None),
+    end_date: Optional[str] = Query(default=None),
+    tz: str = Query(default=DEFAULT_DISPLAY_TIMEZONE),
+    classification_view: str = Query(default="effective"),
+    include_benign_anomalies: bool = Query(default=False),
 ):
-    """Returns threat distribution for the bar chart."""
-    distribution = (
-        _apply_source(db.query(TrafficEvent.attack_type, func.count(TrafficEvent.id)), data_source)
-        .filter(
-            TrafficEvent.prediction.in_(("MALICIOUS", "ANOMALY")),
-            TrafficEvent.attack_type.isnot(None),
-        )
-        .group_by(TrafficEvent.attack_type)
-        .all()
+    """Returns deduplicated threat distribution for the bar chart."""
+    return compute_threat_distribution(
+        db=db,
+        data_source=data_source,
+        session_id=session_id,
+        time_range=time_range,
+        start_date=start_date,
+        end_date=end_date,
+        tz=tz,
+        classification_view=classification_view,
+        include_benign_anomalies=include_benign_anomalies,
     )
-
-    result = [{"name": attack_type, "value": count} for attack_type, count in distribution]
-    result.sort(key=lambda x: x["value"], reverse=True)
-    return result

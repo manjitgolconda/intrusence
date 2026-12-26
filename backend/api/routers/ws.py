@@ -40,11 +40,17 @@ async def ws_stream(
     finally:
         db.close()
 
-    if user is None:
+    if user is None or not getattr(user, "is_active", True):
         await websocket.close(code=1008, reason="Invalid or expired token")
         return
 
-    await ws_manager.connect(channel, websocket)
+    await ws_manager.connect(
+        channel,
+        websocket,
+        user_id=user.id,
+        username=user.username,
+        role=user.role,
+    )
     try:
         while True:
             try:

@@ -1,440 +1,569 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, ResponsiveContainer,
   BarChart, Bar, Cell, Tooltip
 } from 'recharts';
 import {
-  AlertTriangle, Activity, Zap, TrendingUp, RefreshCw,
-  Database, Radio, Cpu, AlertCircle
+  Activity, AlertTriangle, Bell, ShieldCheck, RefreshCw,
+  ArrowRight, AlertCircle, Radio, TrendingUp
 } from 'lucide-react';
 import client from '../api/client';
 import { useWebSocket } from '../hooks/useWebSocket';
+import { useGlobalFilters, useUserPreferences, useSectionFilters, useTimePreferences } from '../hooks/useFilters';
 import {
   SeverityBadge, DataSourceBadge, RiskScore,
-  getThreatColor, CHART_TOOLTIP_STYLE, Spinner, PageHeader
+  getThreatColor, CHART_TOOLTIP_STYLE, PageHeader
 } from '../components/shared';
+import { PageSkeleton } from '../components/ui/Skeleton';
+import InfoTooltip from '../components/ui/InfoTooltip';
+import { Timestamp } from '../components/ui/DateTimeComponents';
+import { formatChartTimestamp, formatTime, getDisplayTimezone } from '../utils/dateTime';
+import { canonicalRiskColor, canonicalRiskLabel, term, termTip } from '../utils/terminology';
 
-// ── Types ────────────────────────────────────────────────────────────────────
-interface RiskComponents {
-  attack_severity: number;
-  model_confidence: number;
-  anomaly_score: number;
-  attack_frequency: number;
-  asset_criticality: number;
-}
-
-interface DashboardStats {
-  totalTraffic: number;
-  anomaliesDetected: number;
-  currentRiskScore: number;
-  activeThreats: number;
-  riskComponents?: RiskComponents;
-  recentFeed?: ThreatEvent[];
-}
-
-interface ThreatEvent {
-  id: number;
-  timestamp: string;
-  source_ip: string;
-  attack_type: string;
-  severity: string;
-  data_source: string;
-  risk_score: number;
-}
-
-// ── Risk Gauge SVG ───────────────────────────────────────────────────────────
 function RiskGauge({ score }: { score: number }) {
-  const RADIUS = 70;
+  const RADIUS = 66;
   const CIRC = 2 * Math.PI * RADIUS;
-  // Semi-circle: use 75% of circumference
   const ARC = CIRC * 0.75;
-  const offset = ARC - (score / 100) * ARC;
-
-  const color =
-    score >= 75 ? '#FF3131'
-    : score >= 50 ? '#FF6B00'
-    : score >= 25 ? '#FFB000'
-    : '#888888';
-
-  const label =
-    score >= 75 ? 'CRITICAL'
-    : score >= 50 ? 'HIGH'
-    : score >= 25 ? 'MEDIUM'
-    : 'LOW';
+  const clamped = Math.max(0, Math.min(100, score));
+  const offset = ARC - (clamped / 100) * ARC;
+  const color = canonicalRiskColor(clamped);
+  const label = canonicalRiskLabel(clamped);
 
   return (
     <div className="flex flex-col items-center">
       <div className="relative">
-        <svg width="180" height="130" viewBox="0 0 180 130">
-          <defs>
-            <linearGradient id="gaugeGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#888888" />
-              <stop offset="30%" stopColor="#FFB000" />
-              <stop offset="65%" stopColor="#FF6B00" />
-              <stop offset="100%" stopColor="#FF3131" />
-            </linearGradient>
-          </defs>
-          {/* Track */}
-          <circle cx="90" cy="90" r={RADIUS}
-            fill="none" stroke="#262626" strokeWidth="12"
+        <svg width="176" height="128" viewBox="0 0 176 128" aria-label={`Overall risk score ${Math.round(clamped)} out of 100, ${label}`}>
+          <circle
+            cx="88" cy="86" r={RADIUS}
+            fill="none" stroke="#3C272D" strokeWidth="11"
             strokeDasharray={`${ARC} ${CIRC - ARC}`}
             strokeDashoffset={CIRC * 0.125}
-            transform="rotate(-225 90 90)" strokeLinecap="round" />
-          {/* Fill */}
-          <circle cx="90" cy="90" r={RADIUS}
-            fill="none" stroke={color} strokeWidth="12"
+            transform="rotate(-225 88 86)" strokeLinecap="round"
+          />
+          <circle
+            cx="88" cy="86" r={RADIUS}
+            fill="none" stroke={color} strokeWidth="11"
             strokeDasharray={`${ARC - offset} ${CIRC - (ARC - offset)}`}
             strokeDashoffset={CIRC * 0.125}
-            transform="rotate(-225 90 90)" strokeLinecap="round"
-            style={{ transition: 'stroke-dasharray 1.5s cubic-bezier(0.23,1,0.32,1), stroke 0.5s ease', filter: `drop-shadow(0 0 8px ${color}60)` }}
+            transform="rotate(-225 88 86)" strokeLinecap="round"
+            style={{ transition: 'stroke-dasharray 700ms ease, stroke 300ms ease' }}
           />
-          {/* Score text */}
-          <text x="90" y="85" textAnchor="middle" fill="#F5F5F5" fontSize="28" fontWeight="800" fontFamily="'JetBrains Mono', monospace">
-            {Math.round(score)}
+          <text x="88" y="82" textAnchor="middle" fill="#FFF4F1" fontSize="29" fontWeight="700" fontFamily="'JetBrains Mono', monospace">
+            {Math.round(clamped)}
           </text>
-          <text x="90" y="100" textAnchor="middle" fill="#888888" fontSize="9" fontWeight="600" letterSpacing="2">
+          <text x="88" y="99" textAnchor="middle" fill="#B99DA2" fontSize="10" fontWeight="600" letterSpacing="1.6">
             / 100
           </text>
         </svg>
-        <div className="absolute bottom-2 left-0 right-0 text-center">
-          <span className="text-xs font-bold tracking-widest" style={{ color }}>{label}</span>
+        <div className="absolute bottom-1 left-0 right-0 text-center">
+          <span className="text-[11px] font-bold tracking-widest" style={{ color }}>
+            {label}
+          </span>
         </div>
       </div>
-      <p className="text-[10px] text-[#888888] mt-1 uppercase tracking-widest font-medium">Project Risk Score</p>
     </div>
   );
 }
 
-// ── Risk Components Bar ──────────────────────────────────────────────────────
-function RiskComponentBar({ label, value, color }: { label: string; value: number; color: string }) {
+function RiskFactorBar({ label, value, color }: { label: string; value: number; color: string }) {
   return (
-    <div className="mb-3">
-      <div className="flex justify-between mb-1">
-        <span className="text-xs text-[#888888]">{label}</span>
-        <span className="text-xs font-mono font-semibold" style={{ color }}>{Math.round(value)}</span>
+    <div className="space-y-1">
+      <div className="flex justify-between text-[12px]">
+        <span style={{ color: 'var(--text-secondary)' }}>{label}</span>
+        <span className="font-mono font-semibold tabular-nums" style={{ color }}>
+          {Math.round(value)}
+        </span>
       </div>
-      <div className="h-1.5 rounded-full bg-[#181818] border border-[#262626]">
-        <div className="h-full rounded-full transition-all duration-1000"
-          style={{ width: `${Math.min(value, 100)}%`, background: color, boxShadow: `0 0 6px ${color}60` }} />
-      </div>
-    </div>
-  );
-}
-
-// ── Stat Card ────────────────────────────────────────────────────────────────
-function StatCard({
-  title, value, icon, sub, alertLevel = 'none'
-}: {
-  title: string; value: string | number | undefined;
-  icon: React.ReactNode; sub?: string;
-  alertLevel?: 'none' | 'high' | 'critical';
-}) {
-  return (
-    <div className={`stat-card ${alertLevel === 'critical' ? 'alert-critical' : alertLevel === 'high' ? 'alert-high' : ''}`}>
-      <div className="flex items-start justify-between mb-4">
-        <div className="p-2.5 rounded-xl bg-[#181818] border border-[#262626]">
-          {icon}
-        </div>
-        {alertLevel !== 'none' && (
-          <span className={`w-2 h-2 rounded-full animate-pulse mt-1 ${alertLevel === 'critical' ? 'bg-[#FF3131]' : 'bg-[#FF6B00]'}`} />
-        )}
-      </div>
-      <div>
-        <p className="text-xs font-medium text-[#888888] uppercase tracking-wider mb-1">{title}</p>
-        <div className="text-2xl font-bold text-[#F5F5F5] font-mono tabular-nums mb-1">{value ?? '—'}</div>
-        {sub && <div className="text-xs text-[#888888]">{sub}</div>}
+      <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-input)' }}>
+        <div
+          className="h-full rounded-full transition-all duration-500"
+          style={{ width: `${Math.min(100, Math.max(0, value))}%`, background: color }}
+        />
       </div>
     </div>
   );
 }
 
-// ── Main Dashboard ────────────────────────────────────────────────────────────
 export default function Dashboard() {
+  const navigate = useNavigate();
+  const { filters: globalFilters } = useGlobalFilters();
+  const { displayMode } = useUserPreferences();
+  const { timePrefs } = useTimePreferences();
+  const { setFilters: setAlertFilters } = useSectionFilters('alerts');
+  const { setFilters: setDetectionFilters } = useSectionFilters('detections');
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [stats, setStats] = useState<any>(null);
   const [trend, setTrend] = useState<any[]>([]);
   const [threats, setThreats] = useState<any[]>([]);
+  const [recentAlerts, setRecentAlerts] = useState<any[]>([]);
+  const [sessionScope, setSessionScope] = useState<'all' | 'latest'>('latest');
+  const [classView, setClassView] = useState<'effective' | 'original'>('effective');
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
 
   const { data: wsLiveStats, connected: wsConnected } = useWebSocket<any>('statistics', true);
 
-  const RISK_COMPONENTS = stats?.riskComponents ? [
-    { label: 'Severity (30%)', value: stats.riskComponents.attack_severity ?? 0, color: '#FF3131' },
-    { label: 'Confidence (25%)', value: stats.riskComponents.model_confidence ?? 0, color: '#E50914' },
-    { label: 'Anomaly Score (20%)', value: stats.riskComponents.anomaly_score ?? 0, color: '#FF6B00' },
-    { label: 'Frequency (15%)', value: stats.riskComponents.attack_frequency ?? 0, color: '#FFB000' },
-    { label: 'Criticality (10%)', value: stats.riskComponents.asset_criticality ?? 0, color: '#888888' },
-  ] : [];
-
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (signal?: AbortSignal) => {
     try {
-      const params = { data_source: sourceFilter };
-      const [s, t, th] = await Promise.all([
-        client.get('/dashboard/stats', { params }),
-        client.get('/dashboard/trend', { params }),
-        client.get('/dashboard/threats', { params }),
+      const tz = getDisplayTimezone(timePrefs.timezone);
+      const params: Record<string, string> = {
+        data_source: globalFilters.dataSource,
+        session_id: sessionScope,
+        tz,
+      };
+      const threatParams: Record<string, string> = {
+        ...params,
+        classification_view: classView,
+      };
+      if (globalFilters.timeRange && globalFilters.timeRange !== 'all' && globalFilters.timeRange !== 'custom') {
+        params.time_range = globalFilters.timeRange;
+        threatParams.time_range = globalFilters.timeRange;
+      }
+      const alertParams: Record<string, string> = { tz };
+      if (globalFilters.dataSource !== 'all') alertParams.data_source = globalFilters.dataSource;
+      if (globalFilters.timeRange && globalFilters.timeRange !== 'all' && globalFilters.timeRange !== 'custom') {
+        alertParams.time_range = globalFilters.timeRange;
+      }
+      const [s, t, th, al] = await Promise.all([
+        client.get('/dashboard/stats', { params, signal }),
+        client.get('/dashboard/trend', { params, signal }),
+        client.get('/dashboard/threats', { params: threatParams, signal }),
+        client.get('/alerts', { params: alertParams, signal }),
       ]);
       setStats(s.data);
-      setTrend(t.data);
-      setThreats(th.data);
+      setTrend(Array.isArray(t.data) ? t.data : []);
+      setThreats(Array.isArray(th.data) ? th.data : []);
+      const alertList = Array.isArray(al.data) ? al.data : al.data?.items || [];
+      setRecentAlerts(alertList.slice(0, 6));
       setError(null);
     } catch (err: any) {
-      const msg = err.response?.data?.detail?.error?.message
-        || err.response?.data?.detail
-        || 'Unable to load dashboard data from backend API.';
-      setError(typeof msg === 'string' ? msg : 'Unable to load dashboard data from backend API.');
+      if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return;
+      const msg =
+        err.response?.data?.detail?.error?.message ||
+        err.response?.data?.detail ||
+        'Unable to load dashboard summary from backend API.';
+      setError(typeof msg === 'string' ? msg : 'Unable to load dashboard summary.');
     } finally {
       setLoading(false);
       setLastRefresh(new Date());
     }
-  }, [sourceFilter]);
+  }, [globalFilters.dataSource, globalFilters.timeRange, sessionScope, classView, timePrefs.timezone]);
 
   useEffect(() => {
-    fetchData();
-    const interval = setInterval(fetchData, 10000);
-    return () => clearInterval(interval);
+    const controller = new AbortController();
+    fetchData(controller.signal);
+    const interval = window.setInterval(() => fetchData(), 12000);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+    };
   }, [fetchData]);
 
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center min-h-[60vh]">
-        <div className="flex flex-col items-center gap-4">
-          <Spinner size={32} />
-          <p className="text-sm text-[#888888]">Connecting to AI Engine...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading && !stats) return <PageSkeleton />;
 
   const score = stats?.currentRiskScore ?? 0;
+  const live = wsLiveStats || stats?.live;
+  const capState = live?.capture?.state || 'STOPPED';
+  const isLiveRunning = capState === 'RUNNING';
+  const lastPacketAt: string | null = live?.last_packet_at || live?.capture?.last_packet_at_utc || null;
+  const openAlertCount = recentAlerts.filter((a) => a.status === 'NEW' || a.status === 'INVESTIGATING').length || stats?.activeThreats || 0;
+
+  const riskFactors = stats?.riskComponents
+    ? [
+        { label: 'Severity (30%)', value: stats.riskComponents.attack_severity ?? 0, color: '#FF626B' },
+        { label: 'Confidence (25%)', value: stats.riskComponents.model_confidence ?? 0, color: '#E25454' },
+        { label: 'Anomaly Score (20%)', value: stats.riskComponents.anomaly_score ?? 0, color: '#FF806A' },
+        { label: 'Frequency (15%)', value: stats.riskComponents.attack_frequency ?? 0, color: '#FFB29D' },
+        { label: `${term('deviceImportance', displayMode)} (10%)`, value: stats.riskComponents.asset_criticality ?? 0, color: '#A89DA0' },
+      ]
+    : [];
 
   return (
-    <div className="p-8 pb-20 max-w-screen-2xl mx-auto fade-in">
-      {/* Header */}
-      <PageHeader title="Real-Time Intelligence" subtitle="Two-stage Isolation Forest + Random Forest SOC Platform">
-        <select
-          value={sourceFilter}
-          onChange={e => setSourceFilter(e.target.value)}
-          className="form-input form-select py-1.5 text-xs w-auto"
-          title="Isolate dashboard statistics by provenance"
-        >
-          <option value="all">All Provenance</option>
-          <option value="live">LIVE Only</option>
-          <option value="pcap">PCAP Only</option>
-          <option value="demo">DEMO Only</option>
-          <option value="dataset">DATASET Only</option>
-        </select>
-        <div className="flex items-center gap-2">
-          <span className={`pulse-dot ${error ? 'bg-[#FFB000]' : 'bg-[#FF3131]'}`}
-            style={{ color: error ? '#FFB000' : '#FF3131' }} />
-          <span className="text-xs text-[#888888]">
-            {error ? 'API Error' : wsConnected ? 'WS Connected' : 'Live Backend'}
-          </span>
-        </div>
-        <span className="text-xs text-[#888888]">
-          Updated {lastRefresh.toLocaleTimeString()}
+    <div className="p-5 lg:p-6 max-w-[1600px] mx-auto space-y-5 fade-in">
+      <PageHeader
+        title="Security Command Center"
+        subtitle={
+          displayMode === 'standard'
+            ? 'Live monitoring overview, unusual activity trends, and priority alerts'
+            : 'Two-stage Isolation Forest + Random Forest pipeline telemetry & risk summary'
+        }
+      >
+        <span className={`badge ${wsConnected ? 'badge-success' : 'badge-low'}`}>
+          <span
+            className="w-1.5 h-1.5 rounded-full"
+            style={{ backgroundColor: wsConnected ? 'var(--success)' : 'var(--neutral)' }}
+          />
+          {wsConnected ? term('wsConnected', displayMode) : term('wsPolling', displayMode)}
         </span>
-        <button onClick={fetchData} className="btn btn-ghost btn-sm" title="Refresh">
+        <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+          Updated {formatTime(lastRefresh, timePrefs)}
+        </span>
+        <button type="button" onClick={() => fetchData()} className="btn btn-ghost btn-sm" aria-label="Refresh dashboard">
           <RefreshCw size={13} />
+          Refresh
         </button>
       </PageHeader>
 
-      {/* Live Capture Telemetry Strip */}
-      {(() => {
-        const live = wsLiveStats || stats?.live;
-        if (!live) return null;
-        return (
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-5 text-xs">
-            {[
-              { l: 'Capture State', v: live.capture?.state || 'STOPPED' },
-              { l: 'Packets / sec', v: live.packets_per_sec ?? 0 },
-              { l: 'Bandwidth', v: `${((live.bytes_per_sec || 0) / 1024).toFixed(1)} KB/s` },
-              { l: 'Active Flows', v: live.active_flows ?? 0 },
-              { l: 'Observed Hosts', v: live.observed_devices ?? 0 },
-              { l: 'ML Models', v: live.models_loaded ? 'LOADED' : 'UNAVAILABLE' },
-            ].map(item => (
-              <div key={item.l} className="rounded-xl px-4 py-2.5 bg-[#111111] border border-[#262626] flex items-center justify-between">
-                <span className="text-[#888888]">{item.l}</span>
-                <span className="font-mono font-semibold text-[#F5F5F5]">{item.v}</span>
-              </div>
-            ))}
-          </div>
-        );
-      })()}
-
       {error && (
-        <div className="flex items-center justify-between gap-3 p-4 rounded-xl mb-6 text-sm bg-[#181818] border border-red-500/40">
-          <div className="flex items-center gap-2 text-[#FF3131]">
-            <AlertCircle size={16} />
+        <div
+          className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-[13px]"
+          style={{ background: 'rgba(255,98,107,0.1)', border: '1px solid rgba(255,98,107,0.35)', color: '#FF858C' }}
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle size={15} />
             <span>{error}</span>
           </div>
-          <button onClick={fetchData} className="btn btn-ghost btn-sm">Retry</button>
+          <button type="button" onClick={() => fetchData()} className="btn btn-ghost btn-sm">
+            Retry
+          </button>
         </div>
       )}
 
-      {/* ── Row 1: Stats + Gauge ────────────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 mb-6">
-        {/* 4 stat cards */}
-        <div className="lg:col-span-4 grid grid-cols-2 xl:grid-cols-4 gap-5">
-          <StatCard
-            title="Traffic Flows"
-            value={stats?.totalTraffic.toLocaleString()}
-            icon={<Activity size={18} className="text-[#F5F5F5]" />}
-            sub="Total flow events"
-          />
-          <StatCard
-            title="Anomalies (IF)"
-            value={stats?.anomaliesDetected.toLocaleString()}
-            icon={<AlertTriangle size={18} className="text-[#FFB000]" />}
-            sub="Isolation Forest Stage 1"
-          />
-          <StatCard
-            title="Active Threats"
-            value={stats?.activeThreats.toLocaleString()}
-            icon={<Zap size={18} className="text-[#FF3131]" />}
-            sub="Random Forest Stage 2"
-            alertLevel={stats && stats.activeThreats > 10 ? 'high' : 'none'}
-          />
-          <StatCard
-            title="Threat Types"
-            value={threats.length}
-            icon={<Database size={18} className="text-[#FF6B00]" />}
-            sub="CIC-IDS2017 classes"
-          />
-        </div>
-
-        {/* Risk Gauge */}
-        <div className="stat-card flex flex-col items-center justify-center"
-          style={{ borderColor: score >= 75 ? 'rgba(255,49,49,0.5)' : score >= 50 ? 'rgba(255,107,0,0.4)' : '#262626' }}>
-          <RiskGauge score={score} />
-        </div>
+      {/* Row 1: Compact Monitoring Summary Strip */}
+      <div className="surface-card px-4 py-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[12.5px]">
+        <SummaryItem
+          label="Interface"
+          value={live?.capture?.interface || live?.interface || 'Not selected'}
+          mono
+        />
+        <SummaryItem
+          label="Capture"
+          value={isLiveRunning ? 'Running' : capState === 'PAUSED' ? 'Paused' : 'Stopped'}
+          color={isLiveRunning ? 'var(--success)' : capState === 'PAUSED' ? 'var(--warning)' : 'var(--neutral)'}
+        />
+        <SummaryItem label="Packets/sec" value={String(isLiveRunning ? (live?.packets_per_sec ?? 0) : 0)} mono />
+        <SummaryItem label="Bandwidth" value={`${isLiveRunning ? ((live?.bytes_per_sec || 0) / 1024).toFixed(1) : '0.0'} KB/s`} mono />
+        <SummaryItem label="Active Flows" value={String(live?.active_flows ?? 0)} mono />
+        <SummaryItem label="Observed Hosts" value={String(live?.observed_devices ?? 0)} mono />
+        <SummaryItem
+          label="AI Models"
+          value={live?.models_loaded ? 'Validated' : 'Unavailable'}
+          color={live?.models_loaded ? 'var(--success)' : 'var(--warning)'}
+        />
       </div>
 
-      {/* ── Row 2: Area Chart + Risk Components ────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">
-        <div className="lg:col-span-2 glass-panel p-6 scanline-container">
-          <div className="flex justify-between items-center mb-5">
-            <div>
-              <h3 className="text-base font-semibold text-[#F5F5F5]">Anomaly Score Timeline</h3>
-              <p className="text-xs text-[#888888] mt-0.5">Isolation Forest Output · Risk Score (0–100)</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#FF3131] animate-pulse" />
-              <span className="text-xs text-[#888888]">Live</span>
-            </div>
-          </div>
-          <div className="h-[240px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trend} margin={{ top: 5, right: 5, left: -25, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="scoreGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#E50914" stopOpacity={0.4} />
-                    <stop offset="100%" stopColor="#E50914" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#262626" vertical={false} />
-                <XAxis dataKey="time" stroke="#888888" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="#888888" fontSize={11} tickLine={false} axisLine={false} domain={[0, 100]} />
-                <Tooltip {...CHART_TOOLTIP_STYLE} />
-                <Area type="monotone" dataKey="score" stroke="#E50914" strokeWidth={2.5}
-                  fill="url(#scoreGrad)" dot={false} activeDot={{ r: 5, fill: '#FF3131', strokeWidth: 0 }} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+      {/* Historical vs Live Clarification */}
+      {!isLiveRunning && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] px-1" style={{ color: 'var(--text-muted)' }}>
+          <Radio size={13} style={{ color: 'var(--brand-peach)' }} />
+          <span>
+            Live capture is currently stopped. KPIs and charts below reflect stored records matching{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>
+              {globalFilters.dataSource === 'all' ? 'All Data Sources' : globalFilters.dataSource.toUpperCase()}
+            </strong>.
+          </span>
+          {lastPacketAt && (
+            <span>
+              Last captured: <Timestamp value={lastPacketAt} withMs className="font-mono text-[11.5px]" />
+            </span>
+          )}
         </div>
+      )}
 
-        {/* Risk Score Components */}
-        <div className="glass-panel p-6">
-          <div className="flex items-center gap-2 mb-5">
-            <TrendingUp size={16} className="text-[#FF3131]" />
-            <div>
-              <h3 className="text-base font-semibold text-[#F5F5F5]">Risk Components</h3>
-              <p className="text-xs text-[#888888] mt-0.5">5-factor weighted score</p>
-            </div>
+      {/* Row 2: Four Clickable Primary KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <button
+          type="button"
+          onClick={() => navigate('/network-monitor/flows')}
+          className="stat-card stat-card-clickable"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
+              Total Network Flows
+            </span>
+            <Activity size={17} style={{ color: 'var(--information)' }} />
           </div>
-          <div className="mt-3">
-            {RISK_COMPONENTS.map((c) => (
-              <RiskComponentBar key={c.label} label={c.label} value={c.value} color={c.color} />
-            ))}
+          <div className="text-[29px] font-bold font-mono tabular-nums leading-none" style={{ color: 'var(--text-primary)' }}>
+            {(stats?.totalTraffic ?? 0).toLocaleString()}
           </div>
-          <div className="mt-4 p-3 rounded-xl bg-[#181818] border border-[#262626]">
-            <p className="text-[10px] text-[#888888] leading-relaxed">
-              <strong className="text-[#F5F5F5]">Project Risk Score</strong> — custom 5-component weighted metric (not an industry standard). Components: severity (30%), confidence (25%), anomaly (20%), frequency (15%), criticality (10%).
-            </p>
+          <div className="text-[12px] mt-2 flex items-center gap-1" style={{ color: 'var(--brand-peach)' }}>
+            View network flows <ArrowRight size={12} />
           </div>
-        </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setDetectionFilters({ dataSource: globalFilters.dataSource });
+            navigate('/security-center/detections');
+          }}
+          className="stat-card stat-card-clickable"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[12px] font-medium flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
+              {term('unusualActivity', displayMode)}
+              <InfoTooltip text={termTip('unusualActivity')} />
+            </span>
+            <AlertTriangle size={17} style={{ color: 'var(--warning)' }} />
+          </div>
+          <div className="text-[29px] font-bold font-mono tabular-nums leading-none" style={{ color: 'var(--text-primary)' }}>
+            {(stats?.anomaliesDetected ?? 0).toLocaleString()}
+          </div>
+          <div className="text-[12px] mt-2 flex items-center gap-1" style={{ color: 'var(--brand-peach)' }}>
+            Inspect detections <ArrowRight size={12} />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAlertFilters({ dataSource: globalFilters.dataSource, status: 'NEW' });
+            navigate('/security-center/alerts');
+          }}
+          className={`stat-card stat-card-clickable ${openAlertCount > 0 ? 'alert-high' : ''}`}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
+              Open Security Alerts
+            </span>
+            <Bell size={17} style={{ color: 'var(--brand-coral)' }} />
+          </div>
+          <div className="text-[29px] font-bold font-mono tabular-nums leading-none" style={{ color: 'var(--text-primary)' }}>
+            {(stats?.activeThreats ?? 0).toLocaleString()}
+          </div>
+          <div className="text-[12px] mt-2 flex items-center gap-1" style={{ color: 'var(--brand-peach)' }}>
+            Triage alerts <ArrowRight size={12} />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate('/analytics-reports/risk')}
+          className={`stat-card stat-card-clickable ${score >= 75 ? 'alert-critical' : score >= 50 ? 'alert-high' : ''}`}
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[12px] font-medium flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
+              Overall Risk Score
+              <InfoTooltip text={termTip('riskScore')} />
+            </span>
+            <ShieldCheck size={17} style={{ color: canonicalRiskColor(score) }} />
+          </div>
+          <div className="flex items-baseline gap-2.5">
+            <span className="text-[29px] font-bold font-mono tabular-nums leading-none" style={{ color: canonicalRiskColor(score) }}>
+              {Math.round(score)}
+            </span>
+            <span className="text-[12px] font-semibold" style={{ color: canonicalRiskColor(score) }}>
+              {canonicalRiskLabel(score)}
+            </span>
+          </div>
+          <div className="text-[12px] mt-2 flex items-center gap-1" style={{ color: 'var(--brand-peach)' }}>
+            Risk breakdown <ArrowRight size={12} />
+          </div>
+        </button>
       </div>
 
-      {/* ── Row 3: Threat Distribution + Feed ──────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">
-        {/* Bar chart */}
-        <div className="glass-panel p-6">
-          <div className="flex items-center gap-2 mb-5">
-            <Cpu size={16} className="text-[#FF6B00]" />
+      {/* Row 3: 65% Timeline + 35% Risk Gauge & 5 Factors */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-8 surface-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
-              <h3 className="text-base font-semibold text-[#F5F5F5]">Threat Classification</h3>
-              <p className="text-xs text-[#888888] mt-0.5">Random Forest · Stage 2</p>
+              <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Traffic &amp; Anomaly Timeline
+              </h3>
+              <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Measured risk &amp; anomaly score trend over time (0–100 scale)
+              </p>
             </div>
+            <span className="badge badge-brand">{globalFilters.timeRange === 'all' ? 'All Time' : `Last ${globalFilters.timeRange}`}</span>
           </div>
-          <div className="h-[260px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={threats.slice(0, 7)} layout="vertical" margin={{ top: 0, right: 20, left: 5, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#262626" horizontal={false} />
-                <XAxis type="number" stroke="#888888" fontSize={10} tickLine={false} axisLine={false} />
-                <YAxis dataKey="name" type="category" stroke="#888888" fontSize={10} tickLine={false} axisLine={false} width={110} />
-                <Tooltip {...CHART_TOOLTIP_STYLE} cursor={{ fill: '#181818' }} />
-                <Bar dataKey="value" radius={[0, 4, 4, 0]}>
-                  {threats.slice(0, 7).map((entry) => (
-                    <Cell key={entry.name} fill={getThreatColor(entry.name)} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="h-[250px]">
+            {trend.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                No timeline records available for the selected data source.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trend} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="coralAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#FF806A" stopOpacity={0.34} />
+                      <stop offset="100%" stopColor="#A52E36" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#3C272D" vertical={false} />
+                  <XAxis
+                    dataKey="time"
+                    stroke="#B99DA2"
+                    fontSize={11}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(v) => formatChartTimestamp(v, timePrefs, 'axis')}
+                  />
+                  <YAxis stroke="#B99DA2" fontSize={11} tickLine={false} axisLine={false} domain={[0, 100]} />
+                  <Tooltip
+                    {...CHART_TOOLTIP_STYLE}
+                    labelFormatter={(v) => formatChartTimestamp(String(v ?? ''), timePrefs, 'tooltip')}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="score"
+                    name="Risk Score"
+                    stroke="#FF806A"
+                    strokeWidth={2.2}
+                    fill="url(#coralAreaGrad)"
+                    dot={false}
+                    activeDot={{ r: 5, fill: '#FFB29D', stroke: '#A52E36', strokeWidth: 2 }}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
-        {/* Recent Feed */}
-        <div className="lg:col-span-2 glass-panel p-6">
-          <div className="flex items-center justify-between mb-5">
-            <div className="flex items-center gap-2">
-              <Radio size={16} className="text-[#FF3131]" />
-              <div>
-                <h3 className="text-base font-semibold text-[#F5F5F5]">Live Threat Feed</h3>
-                <p className="text-xs text-[#888888] mt-0.5">Most recent malicious events</p>
+        <div className="lg:col-span-4 surface-card p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <TrendingUp size={15} style={{ color: 'var(--brand-coral)' }} />
+                <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Risk Score Breakdown
+                </h3>
               </div>
             </div>
+            <RiskGauge score={score} />
+            <div className="space-y-2.5 mt-3">
+              {riskFactors.length === 0 ? (
+                <p className="text-[12px] text-center py-3" style={{ color: 'var(--text-muted)' }}>
+                  No risk component data available yet.
+                </p>
+              ) : (
+                riskFactors.map((rf) => (
+                  <RiskFactorBar key={rf.label} label={rf.label} value={rf.value} color={rf.color} />
+                ))
+              )}
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => navigate('/analytics-reports/risk')}
+            className="btn btn-ghost btn-sm w-full mt-4"
+            style={{ color: 'var(--brand-peach)' }}
+          >
+            View detailed analysis <ArrowRight size={13} />
+          </button>
+        </div>
+      </div>
 
-          <div className="overflow-x-auto">
+      {/* Row 4: Top Threat Categories + Recent Priority Alerts */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-5 surface-card p-5">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Top Threat Categories
+              </h3>
+              <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                {sessionScope === 'latest' ? 'Latest Session' : 'All Sessions'} · {classView === 'effective' ? 'Effective (excl. benign anomalies)' : 'Original ML'}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <select
+                aria-label="Dashboard session scope"
+                value={sessionScope}
+                onChange={(e) => setSessionScope(e.target.value as 'all' | 'latest')}
+                className="form-input form-input-sm form-select w-auto text-[11px]"
+              >
+                <option value="latest">Latest Session</option>
+                <option value="all">All Sessions</option>
+              </select>
+              <select
+                aria-label="Dashboard classification view"
+                value={classView}
+                onChange={(e) => setClassView(e.target.value as 'effective' | 'original')}
+                className="form-input form-input-sm form-select w-auto text-[11px]"
+              >
+                <option value="effective">Effective</option>
+                <option value="original">Original ML</option>
+              </select>
+            </div>
+          </div>
+          <div className="h-[245px]">
+            {threats.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                No threat categories recorded yet.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={threats.slice(0, 7)} layout="vertical" margin={{ top: 0, right: 16, left: 4, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#3C272D" horizontal={false} />
+                  <XAxis type="number" stroke="#B99DA2" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis dataKey="name" type="category" stroke="#E2C8C5" fontSize={11} tickLine={false} axisLine={false} width={120} />
+                  <Tooltip {...CHART_TOOLTIP_STYLE} />
+                  <Bar dataKey="value" name="Detections" radius={[0, 5, 5, 0]}>
+                    {threats.slice(0, 7).map((entry) => (
+                      <Cell key={entry.name} fill={getThreatColor(entry.name)} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 surface-card p-5 flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Recent Priority Alerts
+              </h3>
+              <p className="text-[12px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Latest correlated alerts awaiting analyst review
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/security-center/alerts')}
+              className="btn btn-ghost btn-sm"
+            >
+              View all <ArrowRight size={13} />
+            </button>
+          </div>
+          <div className="overflow-x-auto flex-1">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Timestamp</th>
-                  <th>Source IP</th>
-                  <th>Attack Type</th>
                   <th>Severity</th>
+                  <th>Source IP</th>
+                  <th>Activity</th>
                   <th>Source</th>
-                  <th className="text-right">Risk</th>
+                  <th>Risk</th>
+                  <th>Detected</th>
+                  <th className="text-right">Action</th>
                 </tr>
               </thead>
               <tbody>
-                {(stats?.recentFeed ?? []).length === 0 ? (
+                {recentAlerts.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="text-center py-8 text-[#888888]">No recent threats detected.</td>
+                    <td colSpan={7} className="text-center py-8 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                      No recent priority alerts for the selected source.
+                    </td>
                   </tr>
                 ) : (
-                  (stats?.recentFeed ?? []).map((e: any) => (
-                    <tr key={e.id}>
-                      <td className="font-mono text-xs text-[#888888]">{e.timestamp}</td>
-                      <td className="font-mono text-xs text-[#F5F5F5]">{e.source_ip}</td>
-                      <td className="text-xs">
-                        <span className="text-[#F5F5F5] font-medium">{e.attack_type}</span>
+                  recentAlerts.map((a: any) => (
+                    <tr key={a.id}>
+                      <td><SeverityBadge severity={a.severity} /></td>
+                      <td className="font-mono text-[12.5px]">{a.source_ip}</td>
+                      <td className="text-[12.5px] max-w-[160px] truncate" title={a.attack_type}>
+                        {a.attack_type}
                       </td>
-                      <td><SeverityBadge severity={e.severity} /></td>
-                      <td><DataSourceBadge source={e.data_source} /></td>
-                      <td className="text-right"><RiskScore score={e.risk_score} /></td>
+                      <td><DataSourceBadge source={a.data_source} /></td>
+                      <td><RiskScore score={a.risk_score} /></td>
+                      <td><Timestamp value={a.timestamp} className="font-mono text-[11.5px] whitespace-nowrap" /></td>
+                      <td className="text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAlertFilters({ search: a.source_ip || '' });
+                            navigate('/security-center/alerts');
+                          }}
+                          className="btn btn-ghost btn-xs"
+                          style={{ color: 'var(--brand-peach)' }}
+                        >
+                          Investigate
+                        </button>
+                      </td>
                     </tr>
                   ))
                 )}
@@ -443,6 +572,27 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function SummaryItem({
+  label,
+  value,
+  mono = false,
+  color,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  color?: string;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span style={{ color: 'var(--text-muted)' }}>{label}:</span>
+      <span className={`font-semibold ${mono ? 'font-mono' : ''}`} style={{ color: color || 'var(--text-primary)' }}>
+        {value}
+      </span>
     </div>
   );
 }

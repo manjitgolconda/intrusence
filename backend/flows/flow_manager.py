@@ -14,14 +14,18 @@ import hashlib
 from collections import OrderedDict
 from dataclasses import dataclass
 
-from backend.flows.feature_schema import DEFAULT_ACTIVITY_TIMEOUT_US, DEFAULT_FLOW_IDLE_TIMEOUT_S
+from backend.flows.feature_schema import (
+    DEFAULT_ACTIVITY_TIMEOUT_US,
+    DEFAULT_FLOW_IDLE_TIMEOUT_S,
+    DEFAULT_FLOW_MAX_DURATION_S,
+)
 from backend.flows.flow_record import FlowRecord, PacketMeta
 
 
 @dataclass
 class FlowConfig:
     idle_timeout_s: float = DEFAULT_FLOW_IDLE_TIMEOUT_S
-    max_duration_s: float = 600.0
+    max_duration_s: float = DEFAULT_FLOW_MAX_DURATION_S
     max_flows: int = 50_000
     activity_timeout_us: float = DEFAULT_ACTIVITY_TIMEOUT_US
     partial_report_interval_s: float = 60.0

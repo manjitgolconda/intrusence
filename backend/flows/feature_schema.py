@@ -107,6 +107,7 @@ EXCLUDED_FEATURES: dict[str, str] = {
 
 # Default timeouts (CICFlowMeter defaults: flow timeout 120 s, activity timeout 5 s)
 DEFAULT_FLOW_IDLE_TIMEOUT_S = 120.0
+DEFAULT_FLOW_MAX_DURATION_S = 120.0
 DEFAULT_ACTIVITY_TIMEOUT_US = 5_000_000.0
 
 
@@ -132,6 +133,7 @@ def schema_document() -> dict:
         },
         "timeouts": {
             "flow_idle_timeout_s": DEFAULT_FLOW_IDLE_TIMEOUT_S,
+            "flow_max_duration_s": DEFAULT_FLOW_MAX_DURATION_S,
             "activity_timeout_us": DEFAULT_ACTIVITY_TIMEOUT_US,
         },
     }

@@ -875,15 +875,35 @@ python -m pytest -v --tb=short
     try:
         from reportlab.lib import colors
         from reportlab.lib.pagesizes import A4
-        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
         from reportlab.lib.units import inch
-        from reportlab.platypus import Image as RLImage, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+        from reportlab.platypus import BaseDocTemplate, Frame, Image as RLImage, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle
+        from backend.config.branding import BRAND_COLORS, DEVELOPERS, PLATFORM_NAME, PLATFORM_SUBTITLE, POWERED_BY_PREFIX
+        from backend.services.report_service import _make_numbered_canvas_class
+        from backend.utils.datetime_utils import format_display, utc_now
 
-        doc = SimpleDocTemplate(str(OUT_DIR / "research_results.pdf"), pagesize=A4, title="Intrusence Research Evaluation")
+        gen_now = utc_now()
+        gen_disp = format_display(gen_now)
+        res_report_id = f"INT-RES-{gen_now.strftime('%Y%m%d-%H%M%S')}"
+        pw, ph = A4
+        doc = BaseDocTemplate(
+            str(OUT_DIR / "research_results.pdf"),
+            pagesize=A4,
+            leftMargin=36,
+            rightMargin=36,
+            topMargin=32,
+            bottomMargin=58,
+            title=f"{PLATFORM_NAME} Research Evaluation",
+        )
+        frame = Frame(36, 58, pw - 72, ph - 90, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0, id="res_main")
+        doc.addPageTemplates([PageTemplate(id="res_branded", frames=[frame])])
         styles = getSampleStyleSheet()
+        dev_credit = ParagraphStyle("ResDevCredit", parent=styles["Normal"], fontSize=9.5, leading=13, textColor=colors.HexColor(BRAND_COLORS["burgundy"]))
         story = [
-            Paragraph("Intrusence: Research Evaluation Report", styles["Title"]),
-            Paragraph("Intelligent Network Security Monitoring and Intrusion Detection Platform", styles["Heading3"]),
+            Paragraph(f"{PLATFORM_NAME}: Research Evaluation Report", styles["Title"]),
+            Paragraph(PLATFORM_SUBTITLE, styles["Heading3"]),
+            Spacer(1, 0.15 * inch),
+            Paragraph(f"<b>{POWERED_BY_PREFIX.upper()}:</b> " + " · ".join(DEVELOPERS), dev_credit),
             Spacer(1, 0.2 * inch),
             Paragraph(f"Model: v3.0-cicids2017 | Schema: v3.0.0 (65 verified features) | Test Set: {len(X_test):,} deduplicated flows", styles["Normal"]),
             Spacer(1, 0.2 * inch),
@@ -894,11 +914,11 @@ python -m pytest -v --tb=short
             tdata.append([r["model"], f"{r['accuracy']:.4f}", f"{r['precision']:.4f}", f"{r['recall']:.4f}", f"{r['f1_score']:.4f}", f"{r['fpr']:.4f}", str(r["roc_auc"])])
         tbl = Table(tdata, repeatRows=1)
         tbl.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F2937")),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(BRAND_COLORS["burgundy"])),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("FONTSIZE", (0, 0), (-1, -1), 8),
             ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F3F4F6")]),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FFF4F1")]),
         ]))
         story.append(tbl)
         story.append(Spacer(1, 0.25 * inch))
@@ -917,7 +937,7 @@ python -m pytest -v --tb=short
                 story.append(Paragraph(gstem.replace("_", " ").title(), styles["Heading3"]))
                 story.append(RLImage(str(gp), width=6.4 * inch, height=4.0 * inch, kind="proportional"))
                 story.append(Spacer(1, 0.2 * inch))
-        doc.build(story)
+        doc.build(story, canvasmaker=_make_numbered_canvas_class(res_report_id, gen_disp))
         logger.info("Compiled research_results.pdf")
     except Exception as exc:
         logger.warning("PDF compilation failed: %s", exc)
